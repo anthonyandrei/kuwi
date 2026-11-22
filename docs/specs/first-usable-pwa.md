@@ -2,6 +2,8 @@
 
 Prepared: 2026-11-07. Test approach confirmed by Anthony on the same date.
 
+> This specification records the original delivery scope. See [PRODUCT.md](../../PRODUCT.md#brand-commitments) and [product scope](../product-scope.md#confirmed-direction) for the current design direction, which supersedes the Tarsi parity requirements below.
+
 ## Problem Statement
 
 Anthony wants a personal finance app with Tarsi's refined interface, animations,

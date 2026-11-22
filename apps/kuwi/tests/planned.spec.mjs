@@ -269,7 +269,9 @@ async function finishSetup(page, date = "2026-11-07") {
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByLabel("Opening balance (PHP)", { exact: true }).fill("1000");
   await page.getByRole("button", { name: "Save my account", exact: true }).click();
-  await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
 }
 
 test("future entries remain planned across offline reopening and log on explicit action", async ({
@@ -306,7 +308,8 @@ test("future entries remain planned across offline reopening and log on explicit
   page = await context.newPage();
   await setDate(page, "2026-11-09");
   await page.goto("/");
-  await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
   await setWorkerDate(page, "2026-11-09");
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
@@ -370,14 +373,15 @@ test("future entries remain planned across offline reopening and log on explicit
   await expect(page.getByRole("button", { name: "Replace local data", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Replace local data", exact: true }).click();
   await expect(page.getByText("Backup restored.", { exact: true })).toBeVisible();
-  await expect(page.getByText("₱997.00", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱997.00");
   await page.evaluate(async () => navigator.serviceWorker.ready);
   await page.close();
   await context.setOffline(true);
   page = await context.newPage();
   await setDate(page, "2026-11-09");
   await page.goto("/");
-  await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
   await setWorkerDate(page, "2026-11-09");
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
@@ -615,7 +619,8 @@ test("a planned entry stays unposted when reopened on its due date and after an 
   page = await context.newPage();
   await setDate(page, "2026-11-08");
   await page.goto("/");
-  await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
   await setWorkerDate(page, "2026-11-08");
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
@@ -632,7 +637,8 @@ test("a planned entry stays unposted when reopened on its due date and after an 
   page = await context.newPage();
   await setDate(page, "2026-11-09");
   await page.goto("/");
-  await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
   await setWorkerDate(page, "2026-11-09");
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
@@ -648,7 +654,8 @@ test("a populated v7 database migrates to planned transactions with receipts int
   storageFault.upgradeV7 = true;
   await setDate(page, "2026-11-07");
   await page.goto("/");
-  await expect(page.getByText("₱1,013.00", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,013.00");
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Legacy coffee", { exact: true })).toBeVisible();
@@ -684,7 +691,8 @@ test("a populated currency-aware v8 store keeps transfer amounts and canonical r
   storageFault.upgradeV8Layout = "currency";
   await setDate(page, "2026-11-07");
   await page.goto("/");
-  await expect(page.getByText("₱908.00", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱908.00");
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
@@ -709,7 +717,8 @@ test("a populated planned v8 store gains currency columns without losing planned
   storageFault.upgradeV8Layout = "planned";
   await setDate(page, "2026-11-07");
   await page.goto("/");
-  await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Legacy coffee", { exact: true })).toBeVisible();
@@ -745,7 +754,8 @@ test("a failed v9 migration retains the populated v7 database for a later retry"
   await expect(page.getByRole("alert")).toContainText("Simulated v9 migration failure");
   await expect(page.getByRole("button", { name: "Retry opening", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Retry opening", exact: true }).click();
-  await expect(page.getByText("₱1,013.00", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,013.00");
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Legacy coffee", { exact: true })).toBeVisible();
@@ -758,7 +768,8 @@ test("a failed v10 migration preserves populated v9 finance data for a later ret
   await page.goto("/");
   await expect(page.getByRole("alert")).toContainText("Simulated v10 migration failure");
   await page.reload();
-  await expect(page.getByText("₱908.00", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱908.00");
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Legacy coffee", { exact: true })).toBeVisible();
@@ -833,6 +844,7 @@ test("planned expense and income edits keep balances exact through due dates and
   page = await context.newPage();
   await setDate(page, "2026-11-09");
   await page.goto("/");
+  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toBeVisible();
   await setWorkerDate(page, "2026-11-09");
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();

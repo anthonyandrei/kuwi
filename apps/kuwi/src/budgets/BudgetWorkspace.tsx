@@ -516,7 +516,7 @@ const styles = StyleSheet.create({
   back: { alignSelf: "flex-start", paddingVertical: 7, paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, borderColor: sage, backgroundColor: "var(--kuwi-surface)" },
   backText: { color: ink, fontSize: 14, fontWeight: "600" },
   button: { alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: 13, borderRadius: 10, backgroundColor: sage },
-  buttonText: { color: "#fff", fontSize: 14, fontWeight: "600" },
+  buttonText: { color: "var(--kuwi-accent-on)", fontSize: 14, fontWeight: "600" },
   secondaryButton: { alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: 13, borderRadius: 10, borderWidth: 1, borderColor: sage, backgroundColor: "var(--kuwi-surface)" },
   secondaryButtonText: { color: ink, fontSize: 14, fontWeight: "600" },
   disabled: { opacity: 0.5 },

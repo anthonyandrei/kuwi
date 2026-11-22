@@ -156,6 +156,13 @@ export function WalletWorkspace({
   const groupIds = new Set(preferences.groups.map((group) => group.id));
   const ungrouped = accounts.filter((account) => !groupIds.has(preferences.assignments[account.id]));
   const sections = [...groups, { id: "__other__", name: "Other accounts", accounts: ungrouped }];
+  const currencyTotals = new Map<string, { have: number; owe: number }>();
+  for (const account of accounts) {
+    const total = currencyTotals.get(account.currency_code) ?? { have: 0, owe: 0 };
+    if (account.type === "credit") total.owe += account.balance_minor;
+    else total.have += account.balance_minor;
+    currencyTotals.set(account.currency_code, total);
+  }
 
   return (
     <View style={styles.workspace}>
@@ -176,6 +183,44 @@ export function WalletWorkspace({
           <Text style={styles.actionText}>{hidden ? "Show balances" : "Hide balances"}</Text>
         </Pressable>
       </View>
+
+      {currencyTotals.size ? (
+        <View style={styles.netWorthSection}>
+          <Text style={styles.sectionTitle}>Net worth</Text>
+          {[...currencyTotals].map(([currency, total]) => (
+            <View key={currency} testID={`net-worth-${currency}`} style={styles.netWorthCard}>
+              <View style={styles.netWorthHeading}>
+                <Text style={styles.netWorthCurrency}>{currency}</Text>
+                <Text
+                  accessibilityLabel={hidden ? `${currency} net worth hidden` : `${currency} net worth ${formatMoney(total.have - total.owe, currency)}`}
+                  style={styles.netWorthAmount}
+                >
+                  {hidden ? "••••••" : formatMoney(total.have - total.owe, currency)}
+                </Text>
+              </View>
+              <View style={styles.netWorthRow}>
+                <Text style={styles.note}>What you have</Text>
+                <Text
+                  accessibilityLabel={hidden ? "What you have hidden" : `What you have ${formatMoney(total.have, currency)}`}
+                  style={styles.netWorthDetail}
+                >
+                  {hidden ? "••••••" : formatMoney(total.have, currency)}
+                </Text>
+              </View>
+              <View style={styles.netWorthRow}>
+                <Text style={styles.note}>What you owe</Text>
+                <Text
+                  accessibilityLabel={hidden ? "What you owe hidden" : `What you owe ${formatMoney(total.owe, currency)}`}
+                  style={styles.netWorthDetail}
+                >
+                  {hidden ? "••••••" : formatMoney(total.owe, currency)}
+                </Text>
+              </View>
+            </View>
+          ))}
+          {currencyTotals.size > 1 ? <Text style={styles.note}>Each currency is shown separately.</Text> : null}
+        </View>
+      ) : null}
 
       {preferenceError ? <Text accessibilityRole="alert" style={styles.error}>{preferenceError}</Text> : null}
       {sections.map((group) => {
@@ -314,9 +359,16 @@ const styles = StyleSheet.create({
   workspace: { gap: 18 },
   heading: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 12 },
   headingCopy: { flex: 1, minWidth: 170, gap: 4 },
-  title: { fontSize: 32, lineHeight: 38, fontWeight: "700", color: ink },
-  sectionTitle: { fontSize: 19, lineHeight: 25, fontWeight: "600", color: ink },
+  title: { fontFamily: "Figtree", fontSize: 32, lineHeight: 38, fontWeight: "800", color: ink },
+  sectionTitle: { fontFamily: "Figtree", fontSize: 20, lineHeight: 26, fontWeight: "800", color: ink },
   note: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 21 },
+  netWorthSection: { gap: 10 },
+  netWorthCard: { padding: 18, gap: 12, borderRadius: 20, backgroundColor: "var(--kuwi-summary)" },
+  netWorthHeading: { gap: 4 },
+  netWorthCurrency: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 20, fontWeight: "700" },
+  netWorthAmount: { flexShrink: 1, color: ink, fontFamily: "Figtree", fontSize: 30, lineHeight: 36, fontWeight: "900", fontVariant: ["tabular-nums"] },
+  netWorthRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, paddingTop: 8, borderTopWidth: 1, borderTopColor: "var(--kuwi-divider)" },
+  netWorthDetail: { color: ink, fontSize: 15, lineHeight: 21, fontWeight: "600", fontVariant: ["tabular-nums"] },
   group: { gap: 12 },
   groupHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
   groupHeadingCopy: { gap: 3 },
@@ -337,7 +389,7 @@ const styles = StyleSheet.create({
   input: { padding: 13, borderWidth: 1, borderColor: "var(--kuwi-border)", borderRadius: 12, fontSize: 16, color: ink, backgroundColor: "var(--kuwi-surface)" },
   inlineActions: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   primaryButton: { alignItems: "center", padding: 15, borderRadius: 14, backgroundColor: sage },
-  primaryButtonText: { color: "#ffffff", fontSize: 16, lineHeight: 22, fontWeight: "700" },
+  primaryButtonText: { color: "var(--kuwi-accent-on)", fontSize: 16, lineHeight: 22, fontWeight: "700" },
   secondaryButton: { alignItems: "center", padding: 13, borderRadius: 14, borderWidth: 1, borderColor: sage, backgroundColor: "var(--kuwi-surface)" },
   error: { color: "var(--kuwi-error-fg)", padding: 12, borderRadius: 12, backgroundColor: "var(--kuwi-error-bg)" },
   overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "color-mix(in srgb, var(--kuwi-ink) 40%, transparent)" },

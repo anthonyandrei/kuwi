@@ -21,6 +21,12 @@
         ],
         "createdAt": "2026-11-06T17:40:47.268Z",
         "reason": "User confirmed: accepted Kuwi scope specifies the supplied warm cream and sage brand palette; see docs/product-scope.md."
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-11-22T07:17:16.341Z",
+        "reason": "Project spec in PRODUCT.md assigns Inter to interface text; +html.tsx applies that documented choice."
       }
     ]
   }

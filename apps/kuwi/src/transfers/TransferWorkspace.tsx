@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  saveText: { color: "#ffffff", fontSize: 16, fontWeight: "700" },
+  saveText: { color: "var(--kuwi-accent-on)", fontSize: 16, fontWeight: "700" },
   disabled: { opacity: 0.55 },
   hint: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19 },
   error: { padding: 14, borderRadius: 12, color: "var(--kuwi-error-fg)", backgroundColor: "var(--kuwi-error-bg)" },

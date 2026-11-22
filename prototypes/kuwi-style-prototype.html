@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kuwi style prototype</title>
+<!-- Throwaway comparison of Home and Wallet styles, selected with ?variant=. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@700;800;900&family=Inter:wght@400;600;700&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 system-ui, sans-serif; }
+  button { font: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  .demo { max-width: 760px; margin: auto; }
+  .tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; color: var(--foreground, #252525); }
+  .tools button, .switcher button { border: 1px solid currentColor; border-radius: 20px; padding: 6px 12px; background: transparent; color: inherit; }
+  .app { --page: #f5f7f1; --panel: #e0f0d7; --ink: #182916; --muted: #485746; --line: #cdd7c8; --accent: #bcf090; --on: #172916; background: var(--page); color: var(--ink); border-radius: 24px; overflow: hidden; position: relative; min-height: 552px; display: flex; flex-direction: column; }
+  .app[data-variant="cobalt"] { --page:#f2f4fb; --panel:#23336f; --ink:#181e34; --muted:#49546d; --line:#d1d7e8; --accent:#344bc5; --on:#fff; }
+  .app:is([data-variant="ink"], [data-variant="ink-wise"]) { --page:#f9f5ec; --panel:#f0e4d4; --ink:#30231d; --muted:#665448; --line:#dfd0c1; --accent:#843e28; --on:#fff; }
+  .app[data-variant="violet"] { --page:#f8f3ff; --panel:#4a2284; --ink:#28163d; --muted:#5d4f6f; --line:#dfd2ed; --accent:#632eaa; --on:#fff; }
+  .app[data-variant="terracotta"] { --page:#faf9f5; --panel:#f0eee6; --ink:#181816; --muted:#57564f; --line:#dedbd0; --accent:#d97757; --on:#231813; }
+  .app[data-dark="true"] { --page:#141f17; --panel:#243a28; --ink:#edf7e9; --muted:#b8cdb7; --line:#405644; }
+  .app[data-variant="cobalt"][data-dark="true"] { --page:#171b2b; --panel:#273977; --ink:#f1f3ff; --muted:#bbc5e1; --line:#3b4667; --accent:#aab8ff; --on:#141d43; }
+  .app:is([data-variant="ink"], [data-variant="ink-wise"])[data-dark="true"] { --page:#241d1a; --panel:#3e2b24; --ink:#fff0e6; --muted:#d7bdb0; --line:#594137; --accent:#ffb49a; --on:#381e15; }
+  .app[data-variant="violet"][data-dark="true"] { --page:#21152e; --panel:#542d86; --ink:#fcf2ff; --muted:#d4c1e4; --line:#59466c; --accent:#f1bfe4; --on:#321546; }
+  .app[data-variant="terracotta"][data-dark="true"] { --page:#262624; --panel:#30302e; --ink:#faf9f5; --muted:#c2c0b6; --line:#494843; --accent:#dc8b70; --on:#231813; }
+  header { padding: 20px 24px 12px; display: flex; justify-content: space-between; align-items: center; }
+  h1,h2,p { margin: 0; }
+  h1 { font-size: 27px; letter-spacing: -.03em; }
+  h2 { font-size: 17px; }
+  .content { padding: 0 24px 24px; flex: 1; display: grid; gap: 20px; align-content: start; }
+  .summary { padding: 20px; background: var(--panel); border-radius: 20px; }
+  .amount { display: block; font-size: clamp(34px, 7vw, 52px); letter-spacing: -.04em; line-height: 1.12; font-weight: 750; font-variant-numeric: tabular-nums; margin: 5px 0; }
+  .detail, .row small { color: var(--muted); font-size: 13px; }
+  .breakdown { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 10px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding: 11px 0; }
+  .row small { display: block; }
+  .row b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .add { border: 0; border-radius: 24px; background: var(--accent); color: var(--on); padding: 10px 15px; font-weight: 700; }
+  nav { border-top: 1px solid var(--line); display: flex; justify-content: center; gap: 20px; padding: 7px; }
+  nav button { border: 0; background: transparent; color: inherit; padding: 8px 16px; border-radius: 20px; }
+  nav button[aria-current="page"] { background: var(--accent); color: var(--on); font-weight: 700; }
+  [data-variant="cobalt"] .summary { color: #fff; text-align: center; padding-block: 25px; }
+  [data-variant="cobalt"] .summary .detail { color: #dbe4ff; }
+  [data-variant="cobalt"] .breakdown { justify-content: center; }
+  [data-variant="ink"] .summary { border-radius: 0; background: transparent; border-block: 1px solid var(--line); padding-inline: 0; }
+  [data-variant="ink"] .amount { font-family: Georgia, serif; font-weight: 500; }
+  [data-variant="ink"] .row { padding-inline: 10px; }
+  [data-variant="ink"] .row:nth-child(even) { background: var(--panel); }
+  [data-variant="violet"] .summary { color:#fff; border-radius:30px 12px 30px 12px; }
+  [data-variant="violet"] .summary .detail { color:#f5d8fb; }
+  [data-variant="violet"] .breakdown { border-top:1px solid #bd9ce1; padding-top:10px; }
+  [data-variant="violet"] .row { padding-inline:12px; }
+  [data-variant="violet"] .row:nth-child(odd) { background:color-mix(in srgb, var(--page) 76%, #edbde8); border-radius:12px; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) { font-family: Inter, system-ui, sans-serif; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) header { padding-block: 24px 16px; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) :is(h1, h2, .amount) { font-family: Figtree, Inter, system-ui, sans-serif; font-weight: 800; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) h1 { font-size: 32px; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) h2 { font-size: 20px; letter-spacing: -.025em; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) .content { gap: 24px; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) .summary { border-radius: 28px; padding: clamp(16px, 4vw, 28px); }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) .amount { font-size: clamp(31px, 10.5vw, 56px); font-weight: 900; line-height: 1.04; margin-block: 8px; overflow-wrap: anywhere; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) .breakdown { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) .breakdown b { display: block; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) .activity h2 { margin-bottom: 4px; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) .row:last-child { border-bottom: 0; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) .row strong { font-weight: 600; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) :is(.add, nav button) { border-radius: 999px; min-height: 44px; padding-inline: 18px; }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) nav button[aria-current="page"] { background: var(--panel); color: var(--ink); }
+  :is([data-variant="ink-wise"], [data-variant="terracotta"]) ::selection { background: var(--accent); color: var(--on); }
+  [data-variant="terracotta"] .summary { background: #f2c8b4; --muted: #674536; --line: #cd987f; }
+  [data-variant="terracotta"][data-dark="true"] .summary { background: #57382d; --muted: #f0ccbc; --line: #8b6252; }
+  .switcher { position: sticky; bottom: 8px; display: flex; align-items: center; gap: 10px; width: max-content; max-width: 100%; margin: 12px auto; padding: 6px; border-radius: 26px; background: #24252b; color: #fff; }
+  .switcher span { min-width: 130px; text-align: center; }
+  dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--page); color: var(--ink); padding: 20px; max-width: calc(100% - 24px); }
+  dialog form { display: grid; gap: 12px; }
+  dialog label { display: grid; gap: 4px; }
+  dialog input { font: inherit; max-width: 100%; }
+  @media (min-width: 600px) {
+    [data-variant="green"] .content { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; }
+    [data-variant="ink"] .content { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); }
+    [data-variant="ink"] .summary { grid-column: 2; grid-row: 1; }
+    [data-variant="ink"] .activity { grid-column: 1; grid-row: 1; }
+    .app[data-screen="wallet"] .content { grid-template-columns: 1fr; }
+    .app[data-screen="wallet"] :is(.summary, .activity) { grid-area: auto; }
+  }
+  @media (max-width: 599px) {
+    header { padding-inline: 16px; }
+    .content { padding-inline: 16px; }
+    .app[data-screen="home"] .content { padding-bottom: 66px; }
+    header .add { position: absolute; right: 12px; bottom: 59px; z-index: 1; }
+  }
+</style>
+<main class="demo">
+  <div class="tools"><span>Style prototype · Sample data</span><button id="theme" type="button" aria-pressed="false">Dark mode</button></div>
+  <section class="app" id="app" aria-label="Kuwi preview">
+    <header><h1 id="title">Home</h1><button class="add" id="open" type="button">Add transaction</button></header>
+    <div class="content" id="content"></div>
+    <nav aria-label="Kuwi"><button id="home" type="button">Home</button><button id="wallet" type="button">Wallet</button></nav>
+    <dialog id="entry"><form id="entry-form"><h2>Add sample expense</h2><label>Name<input name="name" required></label><label>Amount in PHP<input name="amount" type="number" min="0.01" step="0.01" required></label><button class="add">Save expense</button><button id="cancel" type="button">Cancel</button></form></dialog>
+  </section>
+  <div class="switcher" aria-label="Style variants"><button id="previous" type="button" aria-label="Previous style">←</button><span id="style-name" aria-live="polite"></span><button id="next" type="button" aria-label="Next style">→</button></div>
+</main>
+<script>
+  const styles = [['green', 'Market green'], ['cobalt', 'Cobalt focus'], ['ink', 'Ink and clay'], ['violet', 'Violet and blush'], ['ink-wise', 'Ink and clay · Wise-inspired'], ['terracotta', 'Ivory and terracotta']];
+  const byId = (id) => document.getElementById(id);
+  const query = new URLSearchParams(location.search);
+  let variant = Math.max(0, styles.findIndex(([key]) => key === query.get('variant')));
+  let screen = 'home';
+  let dark = false;
+  let added = 0;
+  const activity = [['Groceries', 'BPI · Today', -1480], ['Coffee', 'GCash · Today', -165], ['Train fare', 'GCash · Yesterday', -54]];
+  const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
+  function render() {
+    const [key, name] = styles[variant];
+    const isHome = screen === 'home';
+    const app = byId('app');
+    Object.assign(app.dataset, { variant: key, dark, screen });
+    byId('theme').textContent = dark ? 'Light mode' : 'Dark mode';
+    byId('theme').setAttribute('aria-pressed', dark);
+    byId('title').textContent = isHome ? 'Home' : 'Wallet';
+    byId('open').hidden = !isHome;
+    byId('style-name').textContent = `${variant + 1} / ${styles.length} · ${name}`;
+    for (const id of ['home', 'wallet']) byId(id).setAttribute('aria-current', id === screen ? 'page' : 'false');
+    byId('content').innerHTML = `<section class="summary"><h2>${isHome ? 'Spending this week' : 'Net worth'}</h2><span class="amount">${money.format(isHome ? 1699 + added : 53560 - added)}</span><p class="detail">${isHome ? '16–22 Nov · PHP' : 'Current tracked balances · PHP'}</p>${isHome ? '' : `<div class="breakdown"><span>What you have <b>${money.format(61240 - added)}</b></span><span>What you owe <b>${money.format(7680)}</b></span></div>`}</section><section class="activity" aria-live="polite"><h2>${isHome ? 'Recent activity' : 'Your balances'}</h2><div id="rows"></div></section>`;
+    const rows = isHome ? activity : [['BPI', 'Debit', 42500 - added], ['GCash', 'Debit', 6240], ['Emergency fund', 'Assets', 12500], ['Credit card', 'Amount owed', -7680]];
+    for (const [name, description, amount] of rows) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = '<span><strong></strong><small></small></span><b></b>';
+      row.querySelector('strong').textContent = name;
+      row.querySelector('small').textContent = description;
+      row.querySelector('b').textContent = money.format(amount);
+      byId('rows').append(row);
+    }
+  }
+  function cycle(step) {
+    variant = (variant + step + styles.length) % styles.length;
+    const url = new URL(location.href);
+    url.searchParams.set('variant', styles[variant][0]);
+    try { history.replaceState(null, '', url); } catch { /* Embedded previews can restrict URL changes. */ }
+    render();
+  }
+  byId('previous').onclick = () => cycle(-1);
+  byId('next').onclick = () => cycle(1);
+  byId('theme').onclick = () => { dark = !dark; render(); };
+  for (const id of ['home', 'wallet']) byId(id).onclick = () => { screen = id; render(); };
+  byId('open').onclick = () => byId('entry').showModal();
+  byId('cancel').onclick = () => byId('entry').close();
+  byId('entry-form').onsubmit = (event) => {
+    event.preventDefault();
+    const form = new FormData(event.target);
+    const amount = Number(form.get('amount'));
+    activity.unshift([form.get('name'), 'BPI · Today', -amount]);
+    added += amount;
+    event.target.reset();
+    byId('entry').close();
+    render();
+  };
+  document.addEventListener('keydown', (event) => {
+    if (byId('entry').open || event.target.closest?.('input, textarea, [contenteditable]')) return;
+    if (event.key === 'ArrowLeft') cycle(-1);
+    if (event.key === 'ArrowRight') cycle(1);
+  });
+  render();
+</script>
+</html>

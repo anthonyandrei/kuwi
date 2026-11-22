@@ -1,3 +1,5 @@
+> Historical specification. The current brand commitment retires the mascot throughout the app. See [PRODUCT.md](../../PRODUCT.md#brand-commitments).
+
 ## Problem Statement
 
 Kuwi has working local finance workflows, but its main account workspace does not yet provide the Home and grouped Wallet experience Anthony wants from Tarsi. The current quokka is a static image. The interface and mascot need coordinated motion and more finished artwork.

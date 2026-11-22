@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -26,7 +27,6 @@ import { TransactionWorkspace, clearTransactionDrafts } from "../transactions/Tr
 import { TransferWorkspace, clearTransferDrafts } from "../transfers/TransferWorkspace";
 import { BudgetWorkspace, clearBudgetDrafts } from "../budgets/BudgetWorkspace";
 import { HomeWorkspace } from "../home/HomeWorkspace";
-import { Quokka } from "../mascot/Quokka";
 import { WalletWorkspace } from "../wallet/WalletWorkspace";
 const currencies = [
   ["PHP", "Philippine Peso"],
@@ -116,12 +116,12 @@ function formatMoney(amount: number, currency: string) {
 
 /** Read the URL parameters that identify a workspace location.
  * @param search - Query string from the current browser location.
- * @returns Route values, defaulting to the accounts view when no view is present.
+ * @returns Route values, defaulting to Home when no view is present.
  */
 function routeFromLocation(search: string) {
   const params = new URLSearchParams(search);
   return {
-    view: params.get("view") ?? "accounts",
+    view: params.get("view") ?? "home",
     accountId: params.get("accountId") ?? undefined,
     mode: params.get("mode") ?? undefined,
     transactionId: params.get("transactionId") ?? undefined,
@@ -134,10 +134,11 @@ type AppRoute = { view: string; accountId?: string; mode?: string; transactionId
 /** Keep one local database owner while rendering navigable finance and recovery workspaces. */
 export default function Home() {
   const router = useRouter();
+  const { width: screenWidth } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const route = useLocalSearchParams<{ view?: string; accountId?: string; mode?: string; transactionId?: string }>();
   const [activeRoute, setActiveRoute] = useState<AppRoute>(() => ({
-    view: route.view ?? "accounts",
+    view: route.view ?? "home",
     accountId: route.accountId,
     mode: route.mode,
     transactionId: route.transactionId,
@@ -154,7 +155,6 @@ export default function Home() {
   const [currency, setCurrency] = useState("PHP");
   const [calculator, setCalculator] = useState(false);
   const [intro, setIntro] = useState(0);
-  const [awake, setAwake] = useState(false);
   const [step, setStep] = useState(0),
     [error, setError] = useState(""),
     [saving, setSaving] = useState(false);
@@ -173,8 +173,6 @@ export default function Home() {
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const [transactionLedger, setTransactionLedger] = useState<TransactionLedger | null>(null);
   const [homeDashboard, setHomeDashboard] = useState<HomeDashboard | null>(null);
-  const [celebrationId, setCelebrationId] = useState(0);
-  const [celebrationSeen, setCelebrationSeen] = useState(0);
   const [quickActionsOpen, setQuickActionsOpen] = useState(false);
   const [quickAccountId, setQuickAccountId] = useState<string | null>(null);
   const [transactionMode, setTransactionMode] = useState<"expense" | "income" | "history" | null>(null);
@@ -440,7 +438,7 @@ export default function Home() {
   /**
    * Validate form text, save the account command, and reload committed SQLite state.
    * The operation ID survives a failed response while the normalized content is unchanged.
-   * Storage and validation errors stay visible in the form; success schedules a mascot reaction.
+   * Storage and validation errors stay visible in the form.
    * @returns Resolves after validation, a save attempt, and any required state refresh.
    */
   async function saveAccount() {
@@ -483,7 +481,6 @@ export default function Home() {
     setError("");
     try {
       await database(command, { ...payload, operationId: operationKey });
-      setCelebrationId((current) => current + 1);
       const state = (await database("state")) as Setup | null;
       setSaved(state);
       if (selectedAccount) {
@@ -584,15 +581,15 @@ export default function Home() {
     setSaving(true);
     setError("");
     try {
-      setSaved(
-        (await database("complete", {
-          name,
-          account,
-          currency,
-          amountMinor: minor,
-          operationId: "setup:first",
-        })) as Setup | null,
-      );
+      const completed = await database<Setup | null>("complete", {
+        name,
+        account,
+        currency,
+        amountMinor: minor,
+        operationId: "setup:first",
+      });
+      setSaved(completed);
+      replaceView("home", undefined, undefined, undefined, true);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -742,20 +739,18 @@ export default function Home() {
     }
     void openAccountWorkspace(account, "history");
   }
-  /** Record that a celebration ID has been shown so it does not replay on return.
-   * @param id - Increasing completed-action identifier.
-   */
-  const markCelebrationSeen = useCallback((id: number) => {
-    setCelebrationSeen((current) => Math.max(current, id));
-  }, []);
+  function openQuickActions() {
+    setQuickAccountId(null);
+    setQuickActionsOpen(true);
+  }
   return (
     <View style={s.appFrame}>
       <ScrollView
         style={s.scroll}
-        contentContainerStyle={s.page}
+        contentContainerStyle={[s.page, routeView === "home" && screenWidth < 768 && s.pageWithFloatingAction]}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={s.shell}>
+        <View style={[s.shell, screenWidth >= 768 && s.shellWide]}>
         <Text style={s.brand}>kuwi</Text>
         {error && !accountForm && !backupCandidate && !dataManagementOpen && !troubleshootingOpen ? (
           <Text accessibilityRole="alert" style={s.error}>
@@ -825,22 +820,31 @@ export default function Home() {
         >
           <View style={s.overlay}>
             <View style={s.quickSheet}>
-              <Text style={s.sectionTitle}>Add to Kuwi</Text>
-              <Text style={s.note}>Choose an account for your next action.</Text>
-              <ScrollView style={s.quickAccounts} keyboardShouldPersistTaps="handled">
-                {saved?.accounts.map((item) => (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: quickAccountId === item.id }}
-                    onPress={() => setQuickAccountId(item.id)}
-                    style={[s.quickAccount, quickAccountId === item.id && s.quickAccountSelected]}
-                  >
-                    <Text style={s.label}>{item.name}</Text>
-                    <Text style={s.note}>{item.type === "assets" ? "Assets" : item.type === "credit" ? "Credit" : "Debit"} · {item.currency_code}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
+              <Text style={s.sectionTitle}>Add a transaction</Text>
+              {saved?.accounts.length ? (
+                <>
+                  <Text style={s.note}>Choose an account for your next action.</Text>
+                  <ScrollView style={s.quickAccounts} keyboardShouldPersistTaps="handled">
+                    {saved.accounts.map((item) => (
+                      <Pressable
+                        key={item.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: quickAccountId === item.id }}
+                        onPress={() => setQuickAccountId(item.id)}
+                        style={[s.quickAccount, quickAccountId === item.id && s.quickAccountSelected]}
+                      >
+                        <Text style={s.label}>{item.name}</Text>
+                        <Text style={s.note}>{item.type === "assets" ? "Assets" : item.type === "credit" ? "Credit" : "Debit"} · {item.currency_code}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                </>
+              ) : (
+                <View style={s.emptyQuickActions}>
+                  <Text style={s.note}>Add an account in Wallet before recording activity.</Text>
+                  {button("Open Wallet", () => { setQuickActionsOpen(false); navigateMain("accounts"); }, false, "secondary")}
+                </View>
+              )}
               {quickAccount ? (
                 <View style={s.quickActions}>
                   {button("Add expense", () => void openAccountWorkspace(quickAccount, "expense"))}
@@ -889,7 +893,6 @@ export default function Home() {
                 initialAccount={selectedAccount}
                 onBack={() => { setTransferOpen(false); backTo("account", selectedAccount.id); }}
                 onTransfer={(result) => {
-                  setCelebrationId((current) => current + 1);
                   setSaved((current) => current ? { ...current, accounts: result.accounts } : current);
                   setSelectedAccount(result.ledger.account);
                   setTransactionLedger(result.ledger);
@@ -909,7 +912,6 @@ export default function Home() {
                 }}
                 onBack={() => { setTransactionMode(null); backTo("account", selectedAccount?.id); }}
                 onLedgerChange={(next) => {
-                  setCelebrationId((current) => current + 1);
                   setTransactionLedger(next);
                   setSelectedAccount(next.account);
                   setSaved((current) => current ? {
@@ -1095,10 +1097,9 @@ export default function Home() {
             ) : routeView === "home" ? homeDashboard ? (
               <HomeWorkspace
                 dashboard={homeDashboard}
-                celebrationId={celebrationId > celebrationSeen ? celebrationId : 0}
                 onOpenHistory={openHistory}
-                onAddExpense={(account) => void openAccountWorkspace(account, "expense")}
-                onReactionShown={markCelebrationSeen}
+                onAddTransaction={openQuickActions}
+                onOpenWallet={() => navigateMain("accounts")}
               />
             ) : <Text style={s.copy}>Loading your activity…</Text>
             : selectedAccount ? (
@@ -1152,22 +1153,9 @@ export default function Home() {
               key={`${step}-${intro}`}
               entering={FadeIn.duration(300).reduceMotion(ReduceMotion.System)}
             >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Wake Kuwi"
-                onPress={() => setAwake(true)}
-              >
-                <View style={s.mascot}>
-                  <Quokka pose={awake ? "greeting" : "idle"} active reduceMotion={reduceMotion} />
-                </View>
-              </Pressable>
-              {step === 0 ? (
-                <Text style={s.mascotHint}>
-                  {awake
-                    ? "Hello. Ready when you are."
-                    : "Tap Kuwi to say hello"}
-                </Text>
-              ) : null}
+              <View accessibilityLabel="Kuwi" style={s.welcomeMark}>
+                <Text style={s.welcomeMarkText}>k</Text>
+              </View>
             </Animated.View>
             {step === 0 ? (
               <>
@@ -1302,10 +1290,12 @@ export default function Home() {
             <NavigationIcon name="budgets" />
             <Text style={s.navLabel}>Budgets</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Add transaction or transfer" onPress={() => { setQuickAccountId(null); setQuickActionsOpen(true); }} style={[s.navItem, s.addNavItem]}>
-            <NavigationIcon name="add" selected />
-            <Text style={[s.navLabel, s.navLabelSelected]}>Add</Text>
-          </Pressable>
+          {routeView !== "home" || screenWidth < 768 ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Add transaction or transfer" onPress={openQuickActions} style={[s.navItem, s.addNavItem]}>
+              <NavigationIcon name="add" selected />
+              <Text style={[s.navLabel, s.navLabelSelected]}>Add</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -1330,6 +1320,7 @@ const s = StyleSheet.create({
   keys: { flexDirection: "row", flexWrap: "wrap" },
   key: { width: "33.33%", padding: 16, alignItems: "center" },
   page: { flexGrow: 1, backgroundColor: cream, paddingHorizontal: 24, paddingTop: "max(24px, env(safe-area-inset-top))", paddingBottom: 24, paddingLeft: "max(20px, env(safe-area-inset-left))", paddingRight: "max(20px, env(safe-area-inset-right))" },
+  pageWithFloatingAction: { paddingBottom: 160 },
   shell: {
     width: "100%",
     maxWidth: 480,
@@ -1337,25 +1328,15 @@ const s = StyleSheet.create({
     paddingTop: 24,
     paddingBottom: 32,
   },
-  brand: { color: ink, fontSize: 32, fontWeight: "800", marginBottom: 24 },
+  shellWide: { maxWidth: 760 },
+  brand: { color: ink, fontFamily: "Figtree", fontSize: 32, fontWeight: "800", marginBottom: 24 },
   content: { gap: 18 },
   title: { fontSize: 32, lineHeight: 38, fontWeight: "700", color: ink },
   copy: { fontSize: 17, lineHeight: 26, color: ink },
   label: { fontSize: 16, fontWeight: "600", color: ink },
   note: { fontSize: 14, lineHeight: 22, color: "var(--kuwi-secondary-text)" },
-  mascotHint: {
-    textAlign: "center",
-    color: "var(--kuwi-secondary-text)",
-    fontSize: 13,
-    marginTop: 12,
-  },
-  mascot: {
-    width: 220,
-    height: 220,
-    alignSelf: "center",
-    resizeMode: "contain",
-    borderRadius: 110,
-  },
+  welcomeMark: { width: 104, height: 104, alignItems: "center", justifyContent: "center", borderRadius: 32, backgroundColor: "var(--kuwi-summary)", marginBottom: 12 },
+  welcomeMarkText: { color: "var(--kuwi-accent-text)", fontFamily: "Figtree", fontSize: 64, lineHeight: 72, fontWeight: "800" },
   input: {
     padding: 18,
     borderWidth: 1,
@@ -1371,7 +1352,7 @@ const s = StyleSheet.create({
     backgroundColor: sage,
     alignItems: "center",
   },
-  buttonText: { color: "#ffffff", fontSize: 17, fontWeight: "600" },
+  buttonText: { color: "var(--kuwi-accent-on)", fontSize: 17, fontWeight: "600" },
   secondaryButton: { padding: 14, borderRadius: 14, borderWidth: 1, borderColor: sage, backgroundColor: "var(--kuwi-surface)", alignItems: "center" },
   secondaryButtonText: { color: ink, fontSize: 16, fontWeight: "600" },
   disabled: { opacity: 0.5 },
@@ -1415,6 +1396,7 @@ const s = StyleSheet.create({
   balance: { fontSize: 36, fontWeight: "600", color: ink },
   quickSheet: { maxHeight: "82%", padding: 22, gap: 14, paddingBottom: "max(22px, env(safe-area-inset-bottom))", borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: cream },
   quickAccounts: { flexShrink: 1, minHeight: 50 },
+  emptyQuickActions: { gap: 14 },
   quickAccount: { padding: 14, marginBottom: 8, gap: 4, borderRadius: 14, backgroundColor: "var(--kuwi-surface)" },
   quickAccountSelected: { borderWidth: 2, borderColor: sage, backgroundColor: "var(--kuwi-selected)" },
   quickActions: { gap: 8 },

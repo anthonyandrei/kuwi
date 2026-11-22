@@ -4,6 +4,7 @@ import {
   writeFile,
   copyFile,
   mkdir,
+  stat,
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, sep } from "node:path";
@@ -31,8 +32,21 @@ async function inventory(directory) {
   }
   return files;
 }
+/** Copy every public file, including local font directories, into the exported shell.
+ * @param {string} source - Public directory or file to copy.
+ * @param {string} destination - Matching path beneath dist.
+ */
+async function copyPublic(source, destination) {
+  if ((await stat(source)).isDirectory()) {
+    await mkdir(destination, { recursive: true });
+    for (const entry of await readdir(source))
+      await copyPublic(join(source, entry), join(destination, entry));
+  } else {
+    await copyFile(source, destination);
+  }
+}
 for (const file of await readdir("public"))
-  await copyFile(join("public", file), join("dist", file));
+  await copyPublic(join("public", file), join("dist", file));
 const files = await inventory("dist");
 const hash = createHash("sha256");
 for (const file of files) hash.update(await readFile(file));

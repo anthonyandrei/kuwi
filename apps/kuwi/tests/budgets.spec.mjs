@@ -72,7 +72,9 @@ async function finishSetup(page) {
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByLabel("Opening balance (PHP)", { exact: true }).fill("1000");
   await page.getByRole("button", { name: "Save my account", exact: true }).click();
-  await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
 }
 
 /** Save a fixed category budget through the visible editor.

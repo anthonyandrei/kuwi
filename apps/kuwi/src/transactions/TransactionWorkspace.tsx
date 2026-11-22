@@ -1,6 +1,5 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import {
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -356,7 +355,7 @@ export function TransactionWorkspace({
         </View>
         {ledger.transactions.length === 0 && ledger.transfers.length === 0 ? (
           <View style={styles.emptyState}>
-            <Image source={{ uri: "/quokka.png" }} style={styles.emptyMascot} accessibilityLabel="Kuwi the quokka" />
+            <Text style={styles.emptyTitle}>No entries yet</Text>
             <Text style={styles.copy}>Your activity will appear here after your first entry.</Text>
           </View>
         ) : (
@@ -708,7 +707,7 @@ const styles = StyleSheet.create({
   title: { color: ink, fontSize: 28, lineHeight: 34, fontWeight: "700" },
   copy: { color: ink, fontSize: 16, lineHeight: 24 },
   emptyState: { alignItems: "center", gap: 10, paddingVertical: 12 },
-  emptyMascot: { width: 96, height: 96, resizeMode: "contain" },
+  emptyTitle: { color: ink, fontSize: 18, lineHeight: 24, fontWeight: "700" },
   label: { color: ink, fontSize: 15, fontWeight: "700" },
   input: {
     minHeight: 54,
@@ -734,7 +733,7 @@ const styles = StyleSheet.create({
   },
   categorySelected: { backgroundColor: sage, borderColor: sage },
   categoryText: { color: ink, fontWeight: "600" },
-  categoryTextSelected: { color: "#ffffff" },
+  categoryTextSelected: { color: "var(--kuwi-accent-on)" },
   saveButton: {
     minHeight: 54,
     borderRadius: 14,
@@ -742,7 +741,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  saveText: { color: "#ffffff", fontSize: 16, fontWeight: "700" },
+  saveText: { color: "var(--kuwi-accent-on)", fontSize: 16, fontWeight: "700" },
   disabled: { opacity: 0.55 },
   hint: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19 },
   error: {
