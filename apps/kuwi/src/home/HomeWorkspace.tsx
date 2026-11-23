@@ -49,7 +49,7 @@ function pieSlicePath(startDegrees: number, endDegrees: number, radius: number) 
  * @param categories - Nonnegative minor-unit totals in display order.
  * @returns A ring for an empty period or a labeled category pie chart.
  */
-function SpendingChart({ categories }: { categories: { label: string; amount: number }[] }) {
+function SpendingChart({ categories }: { categories: { key: string; label: string; amount: number }[] }) {
   const total = categories.reduce((sum, category) => sum + category.amount, 0);
   if (total <= 0) {
     return (
@@ -65,7 +65,7 @@ function SpendingChart({ categories }: { categories: { label: string; amount: nu
       : pieSlicePath(current.angle, end, 57);
     return {
       angle: end,
-      paths: [...current.paths, { key: category.label, path, color: palette[index % palette.length] }],
+      paths: [...current.paths, { key: category.key, path, color: palette[index % palette.length] }],
     };
   }, { angle: -90, paths: [] }).paths;
   return (
@@ -172,8 +172,11 @@ export function HomeWorkspace({
     .reduce((sum, item) => sum + item.amount_minor, 0);
   const expenseMinor = categoryTotals.reduce((sum, item) => sum + item.amount, 0);
   const chartCategories = categoryTotals.length > 6
-    ? [...categoryTotals.slice(0, 5), { label: "Other", amount: categoryTotals.slice(5).reduce((sum, item) => sum + item.amount, 0) }]
-    : categoryTotals;
+    ? [
+        ...categoryTotals.slice(0, 5).map((item) => ({ ...item, key: `category:${item.label}` })),
+        { key: "remaining", label: "Remaining categories", amount: categoryTotals.slice(5).reduce((sum, item) => sum + item.amount, 0) },
+      ]
+    : categoryTotals.map((item) => ({ ...item, key: `category:${item.label}` }));
   const recent = useMemo(() => timelineItems(dashboard.transactions, dashboard.transfers), [dashboard.transactions, dashboard.transfers]);
   const rangeText = range.start === range.end ? dateLabel(range.start) : `${dateLabel(range.start)} to ${dateLabel(range.end)}`;
   const dateGroups = new Map<string, TimelineItem[]>();
@@ -211,7 +214,7 @@ export function HomeWorkspace({
           <Text accessibilityRole="header" style={styles.sectionTitle}>Recent activity</Text>
           {selectedAccount ? (
             <Pressable accessibilityRole="button" onPress={() => onOpenHistory(selectedAccount.id)} style={styles.smallAction}>
-              <Text style={styles.smallActionText}>History</Text>
+              <Text style={styles.smallActionText}>History for {selectedAccount.name}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -267,19 +270,19 @@ export function HomeWorkspace({
       <View style={styles.section}>
         <View style={styles.sectionHeading}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Spending details</Text>
-          <View accessibilityRole="tablist" style={styles.periods}>
+          <View accessibilityRole="group" accessibilityLabel="Spending period" style={styles.periods}>
             {periodOptions.map((option) => (
-              <Pressable key={option.key} accessibilityRole="tab" accessibilityState={{ selected: period === option.key }} aria-selected={period === option.key} onPress={() => setPeriod(option.key)} style={[styles.periodButton, period === option.key && styles.periodSelected]}>
+              <Pressable key={option.key} accessibilityRole="button" aria-pressed={period === option.key} onPress={() => setPeriod(option.key)} style={[styles.periodButton, period === option.key && styles.periodSelected]}>
                 <Text style={[styles.periodText, period === option.key && styles.periodTextSelected]}>{option.label}</Text>
               </Pressable>
             ))}
           </View>
         </View>
         {availableCurrencies.length > 1 ? (
-          <View style={styles.currencies}>
+          <View accessibilityRole="group" accessibilityLabel="Currency" style={styles.currencies}>
             <Text style={styles.note}>Currency</Text>
             {availableCurrencies.map((code) => (
-              <Pressable key={code} accessibilityRole="button" accessibilityLabel={`Currency ${code}`} accessibilityState={{ selected: currency === code }} onPress={() => setCurrency(code)} style={[styles.currencyButton, currency === code && styles.currencySelected]}>
+              <Pressable key={code} accessibilityRole="button" accessibilityLabel={`Currency ${code}`} aria-pressed={currency === code} onPress={() => setCurrency(code)} style={[styles.currencyButton, currency === code && styles.currencySelected]}>
                 <Text style={[styles.currencyText, currency === code && styles.periodTextSelected]}>{code}</Text>
               </Pressable>
             ))}
@@ -294,11 +297,23 @@ export function HomeWorkspace({
           <View style={styles.chartCard}>
             <SpendingChart categories={chartCategories} />
             <View style={styles.categoryList}>
-              {categoryTotals.map((item, index) => (
-                <View key={item.label} style={styles.categoryRow}>
-                  <View style={[styles.dot, { backgroundColor: palette[index % palette.length] }]} />
-                  <Text style={styles.categoryName}>{item.label}</Text>
-                  <Text style={styles.categoryAmount}>{formattedMoney(item.amount, currency, decimalPlaces)}</Text>
+              {chartCategories.map((item, index) => (
+                <View key={item.key}>
+                  <View style={styles.categoryRow}>
+                    <View style={[styles.dot, { backgroundColor: palette[index % palette.length] }]} />
+                    <Text style={styles.categoryName}>{item.label}</Text>
+                    <Text style={styles.categoryAmount}>{formattedMoney(item.amount, currency, decimalPlaces)}</Text>
+                  </View>
+                  {item.key === "remaining" ? (
+                    <View style={styles.remainingDetails}>
+                      {categoryTotals.slice(5).map((remaining) => (
+                        <View key={remaining.label} style={styles.remainingRow}>
+                          <Text style={styles.remainingName}>{remaining.label}</Text>
+                          <Text style={styles.categoryAmount}>{formattedMoney(remaining.amount, currency, decimalPlaces)}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
                 </View>
               ))}
             </View>
@@ -335,12 +350,12 @@ const styles = StyleSheet.create({
   sectionTitle: { color: ink, fontFamily: "Figtree", fontSize: 20, lineHeight: 26, fontWeight: "800" },
   note: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 21 },
   periods: { flexDirection: "row", padding: 4, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
-  periodButton: { alignItems: "center", minHeight: 40, justifyContent: "center", paddingVertical: 8, paddingHorizontal: 13, borderRadius: 999 },
+  periodButton: { alignItems: "center", minHeight: 44, justifyContent: "center", paddingVertical: 8, paddingHorizontal: 13, borderRadius: 999 },
   periodSelected: { backgroundColor: "var(--kuwi-surface)" },
   periodText: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 20, fontWeight: "600" },
   periodTextSelected: { color: ink },
   currencies: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
-  currencyButton: { minHeight: 40, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, backgroundColor: "var(--kuwi-surface)" },
+  currencyButton: { minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, backgroundColor: "var(--kuwi-surface)" },
   currencySelected: { backgroundColor: "var(--kuwi-selected)" },
   currencyText: { color: ink, fontSize: 13, fontWeight: "700" },
   secondarySummary: { gap: 8, padding: 14, borderRadius: 16, backgroundColor: card },
@@ -348,12 +363,15 @@ const styles = StyleSheet.create({
   chartCard: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: 18, padding: 16, borderRadius: 20, backgroundColor: card },
   categoryList: { flex: 1, minWidth: 175, gap: 10 },
   categoryRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  remainingDetails: { gap: 4, marginTop: 6, marginLeft: 18 },
+  remainingRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  remainingName: { flex: 1, color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   categoryName: { flex: 1, color: ink, fontSize: 14, lineHeight: 20 },
   categoryAmount: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "600", fontVariant: ["tabular-nums"] },
   emptyCard: { alignItems: "flex-start", gap: 12, padding: 18, borderRadius: 18, backgroundColor: card },
   emptyTitle: { color: ink, fontSize: 18, lineHeight: 24, fontWeight: "700" },
-  smallAction: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
+  smallAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
   smallActionText: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "700" },
   timeline: { gap: 18 },
   timelineDay: { gap: 4 },

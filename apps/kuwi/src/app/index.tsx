@@ -740,7 +740,7 @@ export default function Home() {
     void openAccountWorkspace(account, "history");
   }
   function openQuickActions() {
-    setQuickAccountId(null);
+    setQuickAccountId(saved?.accounts.length === 1 ? saved.accounts[0].id : null);
     setQuickActionsOpen(true);
   }
   return (
@@ -1277,12 +1277,12 @@ export default function Home() {
         </View>
       </ScrollView>
       {saved && mainWorkspace && phase === "ready" && !accountForm && !transactionMode && !transferOpen && !budgetOpen ? (
-        <View accessibilityRole="tablist" style={s.bottomNav}>
-          <Pressable accessibilityRole="tab" accessibilityState={{ selected: routeView === "home" }} onPress={() => navigateMain("home")} style={[s.navItem, routeView === "home" && s.navItemSelected]}>
+        <View accessibilityRole="navigation" accessibilityLabel="Main navigation" style={s.bottomNav}>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "home" }} aria-current={routeView === "home" ? "page" : undefined} onPress={() => navigateMain("home")} style={[s.navItem, routeView === "home" && s.navItemSelected]}>
             <NavigationIcon name="home" selected={routeView === "home"} />
             <Text style={[s.navLabel, routeView === "home" && s.navLabelSelected]}>Home</Text>
           </Pressable>
-          <Pressable accessibilityRole="tab" accessibilityState={{ selected: routeView === "accounts" || routeView === "account" }} onPress={() => navigateMain("accounts")} style={[s.navItem, (routeView === "accounts" || routeView === "account") && s.navItemSelected]}>
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "accounts" || routeView === "account" }} aria-current={routeView === "accounts" || routeView === "account" ? "page" : undefined} onPress={() => navigateMain("accounts")} style={[s.navItem, (routeView === "accounts" || routeView === "account") && s.navItemSelected]}>
             <NavigationIcon name="wallet" selected={routeView === "accounts" || routeView === "account"} />
             <Text style={[s.navLabel, (routeView === "accounts" || routeView === "account") && s.navLabelSelected]}>Wallet</Text>
           </Pressable>
@@ -1340,7 +1340,7 @@ const s = StyleSheet.create({
   input: {
     padding: 18,
     borderWidth: 1,
-    borderColor: "var(--kuwi-border)",
+    borderColor: "var(--kuwi-input-border)",
     borderRadius: 14,
     fontSize: 18,
     color: ink,
@@ -1388,10 +1388,10 @@ const s = StyleSheet.create({
   editButton: { alignSelf: "flex-start", paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, backgroundColor: "var(--kuwi-page)" },
   editButtonText: { color: accentText, fontSize: 14, fontWeight: "700" },
   typeOptions: { flexDirection: "row", gap: 8 },
-  typeOption: { flex: 1, alignItems: "center", paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: "var(--kuwi-border)", backgroundColor: "var(--kuwi-surface)" },
+  typeOption: { flex: 1, alignItems: "center", minHeight: 44, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: "var(--kuwi-input-border)", backgroundColor: "var(--kuwi-surface)" },
   typeSelected: { borderColor: sage, borderWidth: 2, backgroundColor: "var(--kuwi-selected)" },
   currencyOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  currencyOption: { minWidth: 54, alignItems: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 11, borderWidth: 1, borderColor: "var(--kuwi-border)", backgroundColor: "var(--kuwi-surface)" },
+  currencyOption: { minWidth: 54, minHeight: 44, alignItems: "center", justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 11, borderWidth: 1, borderColor: "var(--kuwi-input-border)", backgroundColor: "var(--kuwi-surface)" },
   lockedInput: { opacity: 0.65, backgroundColor: "var(--kuwi-selected)" },
   balance: { fontSize: 36, fontWeight: "600", color: ink },
   quickSheet: { maxHeight: "82%", padding: 22, gap: 14, paddingBottom: "max(22px, env(safe-area-inset-bottom))", borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: cream },

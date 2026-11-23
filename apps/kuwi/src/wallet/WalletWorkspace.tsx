@@ -386,7 +386,7 @@ const styles = StyleSheet.create({
   emptyGroup: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 20, paddingVertical: 8 },
   emptyState: { padding: 20, gap: 8, borderRadius: 18, backgroundColor: "var(--kuwi-selected)" },
   createGroup: { gap: 12, padding: 16, borderRadius: 18, backgroundColor: "var(--kuwi-selected)" },
-  input: { padding: 13, borderWidth: 1, borderColor: "var(--kuwi-border)", borderRadius: 12, fontSize: 16, color: ink, backgroundColor: "var(--kuwi-surface)" },
+  input: { padding: 13, borderWidth: 1, borderColor: "var(--kuwi-input-border)", borderRadius: 12, fontSize: 16, color: ink, backgroundColor: "var(--kuwi-surface)" },
   inlineActions: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   primaryButton: { alignItems: "center", padding: 15, borderRadius: 14, backgroundColor: sage },
   primaryButtonText: { color: "var(--kuwi-accent-on)", fontSize: 16, lineHeight: 22, fontWeight: "700" },

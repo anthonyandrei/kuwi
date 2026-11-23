@@ -45,6 +45,7 @@ export default function Html({ children }: PropsWithChildren) {
             --kuwi-accent-text: #843e28;
             --kuwi-secondary-text: #665448;
             --kuwi-border: #c8b4a3;
+            --kuwi-input-border: #9a806c;
             --kuwi-surface: #fffdf9;
             --kuwi-selected: #eddfcf;
             --kuwi-divider: #dfd0c1;
@@ -67,6 +68,7 @@ export default function Html({ children }: PropsWithChildren) {
               --kuwi-accent-text: #ffb49a;
               --kuwi-secondary-text: #d7bdb0;
               --kuwi-border: #765647;
+              --kuwi-input-border: #a78870;
               --kuwi-surface: #30241f;
               --kuwi-selected: #4a332a;
               --kuwi-divider: #594137;
