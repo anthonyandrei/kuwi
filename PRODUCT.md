@@ -85,8 +85,8 @@ must preserve existing data and avoid partial or duplicate financial records.
 
 Use the Kuwi name. Draw on Wise and Revolut for an original interface, with
 clear currency labels, legible balances, and visible breakdowns. Earlier Tarsi
-research is historical reference. Retire the quokka mascot throughout the app,
-including onboarding and Home.
+research is historical reference. Keep the app UI mascot-free, and use the
+original koala mascot only for the PWA home-screen icon.
 
 On 2026-11-22, Anthony chose Ink and clay with Wise-inspired styling (variant 5,
 `ink-wise`) as the migration target after comparing the prototypes on Home and

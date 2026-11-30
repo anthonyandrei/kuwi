@@ -36,7 +36,8 @@ Updated: 2026-11-12
   budgets.
 - Start with fresh data. Anthony has no existing Tarsi data to migrate.
 - Include onboarding and initial data setup in the first usable build.
-- Retire the quokka mascot throughout the app, including onboarding and Home.
+- Keep the app UI mascot-free, and use the original koala mascot only for the
+  PWA home-screen icon.
 - Use Wallet consistently for the tab and screen. Show a current net worth
   snapshot above the existing account groups, with a breakdown of what the user
   has and owes and separate totals for mixed currencies. See the

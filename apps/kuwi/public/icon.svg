@@ -1,7 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="128" fill="#843e28"/>
-  <path d="M110 184c0-21 17-38 38-38h232c21 0 38 17 38 38v22H148c-21 0-38 17-38 38V184Z" fill="#f9f5ec"/>
-  <path d="M110 244c0-21 17-38 38-38h270v144c0 21-17 38-38 38H148c-21 0-38-17-38-38V244Z" fill="#f9f5ec"/>
-  <path d="M320 263h98v79h-98c-22 0-40-18-40-40s18-39 40-39Z" fill="#3e2b24"/>
-  <circle cx="324" cy="303" r="9" fill="#ffb49a"/>
+  <rect width="512" height="512" fill="#843e28"/>
+  <circle cx="256" cy="256" r="230" fill="#f9f5ec"/>
+
+  <g transform="translate(38.4 38.4) scale(0.85)">
+  <g stroke="#30231d" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M164 212c-13-44-49-83-81-77-36 7-30 63-9 104 20 39 56 57 91 39l21-37Z" fill="#aabbb9"/>
+    <path d="M348 212c13-44 49-83 81-77 36 7 30 63 9 104-20 39-56 57-91 39l-21-37Z" fill="#aabbb9"/>
+    <path d="M149 207c-12-24-32-44-50-42-15 2-13 31-1 54 11 21 27 30 45 24" fill="#ffb49a" stroke="none"/>
+    <path d="M363 207c12-24 32-44 50-42 15 2 13 31 1 54-11 21-27 30-45 24" fill="#ffb49a" stroke="none"/>
+    <path d="M224 164c-8-15-4-32 12-44-2 15 5 27 18 33 8-14 22-21 39-18-12 9-17 21-14 34" fill="#aabbb9"/>
+    <path d="M256 143c-69 0-120 42-131 105-14 77 19 145 82 164 30 9 68 9 98 0 63-19 96-87 82-164-11-63-62-105-131-105Z" fill="#aabbb9"/>
+    <path d="M161 305c0-29 25-50 57-50 15 0 28 5 38 16 10-11 23-16 38-16 32 0 57 21 57 50 0 39-39 66-95 66s-95-27-95-66Z" fill="#f0e4d4"/>
+  </g>
+
+  <ellipse cx="208" cy="237" rx="9" ry="11" fill="#30231d"/>
+  <ellipse cx="304" cy="237" rx="9" ry="11" fill="#30231d"/>
+  <circle cx="211" cy="234" r="2.5" fill="#f9f5ec"/>
+  <circle cx="307" cy="234" r="2.5" fill="#f9f5ec"/>
+  <circle cx="178" cy="306" r="9" fill="#e8b7ae"/>
+  <circle cx="334" cy="306" r="9" fill="#e8b7ae"/>
+  <path d="M236 269c0-14 9-24 20-24s20 10 20 24l-2 29c-1 15-11 25-18 25s-17-10-18-25Z" fill="#30231d"/>
+  <path d="M256 317v11c0 12-14 18-25 9m25-9c0 12 14 18 25 9" fill="none" stroke="#30231d" stroke-width="7" stroke-linecap="round"/>
+  </g>
 </svg>

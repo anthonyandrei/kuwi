@@ -1,4 +1,4 @@
-> Historical specification. The current brand commitment retires the mascot throughout the app. See [PRODUCT.md](../../PRODUCT.md#brand-commitments).
+> Historical specification. The current brand commitment keeps the app UI mascot-free and reserves the original koala for the PWA home-screen icon. See [PRODUCT.md](../../PRODUCT.md#brand-commitments).
 
 ## Problem Statement
 
