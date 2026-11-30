@@ -73,7 +73,7 @@ async function finishSetup(page) {
   await page.getByLabel("Opening balance (PHP)", { exact: true }).fill("1000");
   await page.getByRole("button", { name: "Save my account", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
 }
 
@@ -106,6 +106,24 @@ async function openBudgets(page) {
 async function openDataManagement(page) {
   await page.getByRole("button", { name: "Data management", exact: true }).click();
 }
+
+test("main navigation stays available on Budgets", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await finishSetup(page);
+  const navigation = page.getByRole("navigation", { name: "Main navigation" });
+  const budgets = navigation.getByRole("button", { name: "Budgets", exact: true });
+  await budgets.click();
+  await expect(page.getByRole("heading", { name: "Budgets", level: 1 })).toBeVisible();
+  await expect(navigation).toBeInViewport({ timeout: 2000 });
+  await expect(budgets).toHaveAttribute("aria-current", "page");
+  await budgets.click();
+  await navigation.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(budgets).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await expect(navigation.getByRole("button", { name: "Wallet", exact: true })).toHaveAttribute("aria-current", "page");
+});
 
 test("monthly cycle preference changes budget periods and survives backup restore", async ({ page }) => {
   await finishSetup(page);
@@ -265,8 +283,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     await page.getByRole("radio", { name: "Percentage of income", exact: true }).click();
     await page.getByLabel("Budget percentage", { exact: true }).fill("10");
     await page.getByRole("button", { name: "Save budget", exact: true }).click();
-    await expect(page.getByText("10% used")).toBeVisible();
-    await expect(page.getByText("₱45.00 remaining")).toBeVisible();
+    await expect(page.getByText("10% used · ₱45.00 remaining", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
     await page.getByRole("button", { name: "Database troubleshooting", exact: true }).click();
@@ -284,7 +301,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     await page.goto("/");
     await openBudgets(page);
     await expect(page.getByText("2% used")).toBeVisible();
-    await expect(page.getByText("10% used")).toBeVisible();
+    await expect(page.getByText("10% used · ₱45.00 remaining", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
     const downloadPromise = page.waitForEvent("download");

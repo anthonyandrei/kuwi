@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kuwi green palette prototype</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; --ui-font: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; }
+  h1, h2, p { margin: 0; }
+  .preview { margin: auto; max-width: 534px; }
+  .caption { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 0 0 9px; color: var(--muted-foreground, var(--foreground, #535951)); font: 500 12px/1.35 var(--ui-font); }
+  .theme { padding: 5px 9px; font: inherit; border: 1px solid var(--border, #a4afa1); border-radius: 8px; color: var(--foreground, #344332); background: transparent; }
+  .app {
+    --forest: #163300; --lime: #9fe870; --ground: #f5f7f0; --paper: #fff;
+    --ink: #162315; --muted-ink: #53624e; --line: #dce4d7; --pale: #e6efdf;
+    --track: #e7ede3; --green: #40732f; --over: #9b3b2e; --warm: #f8e9e2;
+    --glass-fill: rgb(249 252 245 / 73%); --glass-edge: rgb(255 255 255 / 90%);
+    --glass-shadow: rgb(22 51 0 / 16%); --glass-active: rgb(149 189 119 / 27%);
+    --nav-overlap: 22px;
+    color: var(--ink); background: var(--ground); border: 1px solid var(--line); border-radius: 24px;
+    overflow: clip; font: 500 14px/1.42 var(--ui-font); font-variant-numeric: tabular-nums;
+  }
+  .app[data-dark="true"] {
+    color-scheme: dark;
+    --ground: #182218; --paper: #222e21; --ink: #f2f8ec; --muted-ink: #b8c8b2;
+    --line: #3b4938; --pale: #303f2c; --track: #394838; --green: #9fe870;
+    --over: #ffb5a3; --warm: #492e2a;
+    --glass-fill: rgb(37 50 35 / 78%); --glass-edge: rgb(219 245 206 / 25%);
+    --glass-shadow: rgb(0 0 0 / 36%); --glass-active: rgb(159 232 112 / 18%);
+  }
+  .app :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+  .view { padding: 22px 22px 44px; min-height: 508px; }
+  h1 { font-size: clamp(31px, 7vw, 40px); letter-spacing: -.04em; line-height: 1.08; font-weight: 800; }
+  h2 { font-size: 16px; font-weight: 780; }
+  small, .muted { color: var(--muted-ink); }
+  .page-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+  .page-head p { font-size: 13px; margin-top: 5px; }
+  .primary, .secondary { border-radius: 11px; min-height: 42px; padding: 8px 13px; font-weight: 750; white-space: nowrap; }
+  .primary { background: var(--lime); color: var(--forest); border: 1px solid transparent; }
+  .primary:hover { background: #b8f48f; }
+  .secondary { background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+  .home-hero { position: relative; isolation: isolate; display: grid; align-items: center; min-height: 183px; overflow: hidden; background: var(--forest); color: #f4faee; border-radius: 17px; padding: 17px; }
+  .home-hero::before { content: ""; position: absolute; z-index: -1; width: 195px; height: 195px; right: -21px; top: 10px; border: 1px solid #496c37; border-radius: 50%; box-shadow: 0 0 0 13px #234513, 0 0 0 14px #3d6031; }
+  .metric { max-width: 65%; }
+  .metric > small { color: #c6dfb9; }
+  .money { display: block; font-size: clamp(26px, 6vw, 40px); font-weight: 800; letter-spacing: -.04em; line-height: 1.05; margin: 6px 0 3px; white-space: nowrap; }
+  .wave { position: absolute; right: 5px; bottom: 24px; width: min(42%, 158px); padding: 0; background: transparent; border: 0; border-radius: 12px; z-index: 1; }
+  .wave:focus-visible { outline-color: var(--lime); }
+  .wave svg { overflow: visible; display: block; width: 100%; height: auto; margin: -2px 0; }
+  .eye { transform-box: fill-box; transform-origin: center; animation: blink 8s 1.7s infinite; }
+  .breath { transform-origin: 81px 143px; animation: breathe 4.6s ease-in-out infinite; }
+  .gaze { animation: glance 16s 7.5s infinite; }
+  .ear { animation: ear-flick 8s infinite; }
+  .ear-left { --flick-angle: 8deg; animation-delay: 3.5s; }
+  .ear-right { --flick-angle: -7deg; animation-delay: 5.4s; }
+  .wave.is-waving .paw { animation: wave 850ms both; }
+  .wave.is-waving .head { animation: follow 850ms both; }
+  .wave.is-waving .gaze { animation: none; }
+  .wave.is-waving .wave-lines { animation: lines 850ms both; }
+  [data-mascot-art="quokka"] .paw { transform-origin: 105px 113px; }
+  [data-mascot-art="koala"] .paw { transform-origin: 103px 116px; }
+  .head { transform-origin: 79px 104px; animation: curious-tilt 16s 7.5s infinite; }
+  @keyframes wave {
+    0%, 100% { transform: rotate(0); }
+    26%, 59% { transform: rotate(-144deg); }
+    42%, 75% { transform: rotate(-112deg); }
+  }
+  @keyframes follow { 0%, 15%, 100% { transform: rotate(0); } 36% { transform: rotate(7deg) translateY(-2px); } 68% { transform: rotate(4deg); } }
+  @keyframes lines { 0%, 21%, 86%, 100% { opacity: 0; } 43%, 72% { opacity: 1; } }
+  @keyframes blink {
+    0%, 2.7%, 62%, 64.7%, 66%, 68.7%, 100% { transform: scaleY(1); }
+    1.1%, 1.5%, 63.1%, 63.5%, 67.1%, 67.5% { transform: scaleY(.14); }
+  }
+  @keyframes ear-flick {
+    0%, 5.8%, 100% { transform: rotate(0); }
+    1.1% { transform: rotate(var(--flick-angle)); }
+    3.2% { transform: rotate(calc(var(--flick-angle) * -.3)); }
+  }
+  @keyframes breathe {
+    0%, 100% { transform: scale(1); }
+    44% { transform: scale(1.025, 1.06); }
+  }
+  @keyframes glance {
+    0%, 7.4%, 100% { transform: translateX(0); }
+    1.2%, 6% { transform: translateX(-4px); }
+  }
+  @keyframes curious-tilt {
+    0%, 1.1%, 9%, 100% { transform: rotate(0); }
+    3.4%, 6.5% { transform: rotate(-5deg); }
+  }
+  .wave-lines { opacity: 0; }
+  .mascot-picker { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; color: var(--muted-ink); font-size: 12px; }
+  .mascot-options { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); background: var(--paper); border-radius: 10px; }
+  .mascot-options button { min-height: 32px; border: 0; border-radius: 7px; background: transparent; padding: 4px 12px; color: var(--muted-ink); font-weight: 700; }
+  .mascot-options button[aria-pressed="true"] { background: var(--pale); color: var(--ink); }
+  @media (prefers-reduced-motion: reduce) {
+    .eye, .ear, .breath, .gaze, .head, .wave.is-waving .paw, .wave.is-waving .head, .wave.is-waving .wave-lines { animation: none; }
+    .wave.is-waving .paw { transform: rotate(-131deg); }
+  }
+  .home-stats { display: grid; grid-template-columns: 1fr 1fr; padding: 14px 0 12px; border-bottom: 1px solid var(--line); }
+  .home-stats > div { padding: 0 0 0 4px; }
+  .home-stats > div + div { border-left: 1px solid var(--line); padding-left: 14px; }
+  .home-stats strong { display: block; font-size: 17px; margin-top: 1px; }
+  .positive { color: var(--green); }
+  .activity { margin-top: 16px; }
+  .activity-day { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 8px; margin-top: 8px; align-items: start; }
+  .activity-date { display: grid; justify-items: center; padding: 6px 0; color: var(--muted-ink); font-size: 10px; line-height: 1.12; }
+  .activity-date strong { color: var(--ink); font-size: 15px; }
+  .activity-entries { display: grid; gap: 5px; }
+  .activity-row, .account { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 11px; }
+  .activity-row { background: var(--paper); border: 1px solid var(--line); border-radius: 11px; }
+  .activity-row > strong, .account > strong { white-space: nowrap; }
+  .activity-row small { display: block; }
+  .entry-name { display: flex; align-items: center; gap: 9px; min-width: 0; overflow-wrap: anywhere; }
+  .entry-name svg { flex: none; width: 16px; height: 16px; color: var(--green); }
+  #wallet, #budgets { padding-bottom: 94px; }
+  .account-group { margin-top: 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); }
+  .account-group summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px; border-radius: 12px; cursor: pointer; list-style: none; }
+  .account-group summary::-webkit-details-marker { display: none; }
+  .account-group summary > span:first-child { display: flex; align-items: center; gap: 8px; font-weight: 750; }
+  .account-group summary svg { width: 12px; height: 12px; color: var(--muted-ink); transform: rotate(-90deg); }
+  .account-group[open] summary svg { transform: none; }
+  .account-group summary > span:last-child { color: var(--muted-ink); font-size: 12px; white-space: nowrap; }
+  .account { border-top: 1px solid var(--line); padding-left: 15px; }
+  .account-mark, .cash-mark { display: block; flex: none; width: 28px; height: 28px; border-radius: 7px; }
+  .cash-mark { display: grid; place-items: center; background: var(--pale); }
+  .account .entry-name small { display: block; font-size: 11px; }
+  .budget-list { border: 1px solid var(--line); background: var(--paper); border-radius: 15px; overflow: hidden; }
+  .budget { padding: 11px 13px 10px; }
+  .budget + .budget { border-top: 1px solid var(--line); }
+  .budget-head { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 6px; border: 0; padding: 0; text-align: start; background: transparent; color: var(--ink); }
+  .budget-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .budget-icon { display: grid; place-items: center; height: 34px; width: 34px; flex: none; background: var(--pale); border-radius: 9px; color: var(--green); }
+  .budget-icon svg, .nav button svg { width: 18px; height: 18px; }
+  .budget-title strong, .budget-title small { display: block; }
+  .budget-numbers { text-align: right; white-space: nowrap; }
+  .budget-numbers small { display: block; }
+  .budget progress { display: block; width: 100%; height: 5px; margin: 8px 0 3px; appearance: none; border: 0; border-radius: 10px; overflow: hidden; color: var(--green); background: var(--track); }
+  progress::-webkit-progress-bar { background: var(--track); }
+  progress::-webkit-progress-value { background: currentColor; border-radius: 9px; }
+  progress::-moz-progress-bar { background: currentColor; border-radius: 9px; }
+  .is-over progress, .is-over .remaining { color: var(--over); }
+  .budget-overview { margin: 0 0 10px; font-size: 13px; color: var(--muted-ink); }
+  .budget-overview[data-over="true"] { color: var(--over); font-weight: 700; }
+  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 11px; gap: 6px; color: var(--muted-ink); }
+  .foot > small { font-size: 12px; }
+  .settings-button { color: var(--ink); border: 0; border-radius: 8px; background: var(--pale); padding: 8px 9px; font-weight: 700; font-size: 12px; white-space: nowrap; }
+  .bottom-controls {
+    position: sticky; z-index: 2; bottom: max(12px, env(safe-area-inset-bottom));
+    width: min(420px, calc(100% - 36px)); margin: calc(-1 * var(--nav-overlap)) auto 14px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 54px; align-items: center; gap: 8px;
+  }
+  .nav {
+    position: relative; padding: 4px;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px;
+    border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--paper);
+    box-shadow: 0 6px 18px var(--glass-shadow), inset 0 1px 0 var(--glass-edge);
+  }
+  @supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+    .nav {
+      background: var(--glass-fill);
+      -webkit-backdrop-filter: blur(16px) saturate(150%);
+      backdrop-filter: blur(16px) saturate(150%);
+    }
+  }
+  .nav button { border-radius: 999px; display: grid; justify-items: center; gap: 2px; border: 0; background: transparent; color: var(--ink); min-height: 44px; align-content: center; font-size: 12px; font-weight: 720; }
+  .nav button[aria-current="page"] { background: var(--glass-active); color: var(--green); }
+  .nav button:hover:not([aria-current="page"]) { background: var(--glass-active); }
+  .quick-expense { display: grid; place-items: center; width: 54px; height: 54px; padding: 0; border-radius: 50%; box-shadow: 0 6px 18px var(--glass-shadow); }
+  .quick-expense svg { width: 24px; height: 24px; }
+  .nav-peek { display: none; position: absolute; top: 7px; width: 94px; transform: translateY(-100%); pointer-events: none; }
+  .peek-shoulders { fill: #aabbb9; stroke: #283132; stroke-width: 2.5; }
+  .app[data-mascot-style="quokka"] .peek-shoulders { fill: #d69556; stroke: #2b2116; }
+  .wallet-peek { right: 8px; width: 98px; }
+  .budget-peek { left: 12px; }
+  #wallet:not([hidden]) ~ .bottom-controls .wallet-peek, #budgets:not([hidden]) ~ .bottom-controls .budget-peek { display: block; }
+  @media (prefers-reduced-transparency: reduce) {
+    .nav { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .nav button[aria-current="page"] { background: var(--pale); }
+  }
+  dialog { background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 17px; width: min(390px, calc(100% - 24px)); padding: 17px; max-height: calc(100% - 24px); }
+  dialog::backdrop { background: #10200c85; }
+  form { display: grid; gap: 10px; }
+  form h2 { font-size: 21px; }
+  form label { display: grid; gap: 3px; font-size: 13px; font-weight: 650; }
+  form input, form select { color: var(--ink); background: var(--ground); border: 1px solid var(--line); border-radius: 9px; min-height: 40px; padding: 7px; }
+  .form-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
+  @media (max-width: 390px) {
+    .view { padding-inline: 13px; }
+    .primary { padding-inline: 9px; }
+    .home-hero { padding-inline: 12px; }
+  }
+</style>
+</head>
+<body>
+<main class="preview">
+  <div class="caption"><span>Prototype · Sample data</span><button type="button" class="theme" id="theme">Dark mode</button></div>
+  <div class="app" id="app">
+    <svg hidden xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <symbol id="home-icon" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3z M9 20v-7h6v7"/></symbol>
+        <symbol id="wallet-icon" viewBox="0 0 24 24"><path d="M20 8V5H4v15h16v-4 M21 9h-6a3 3 0 0 0 0 6h6z M16 12h.01"/></symbol>
+        <symbol id="budgets-icon" viewBox="0 0 24 24"><path d="M4 20h16 M7 16v-4 M12 16V8 M17 16V4"/></symbol>
+        <symbol id="food-icon" viewBox="0 0 24 24"><path d="M4 4v5a3 3 0 0 0 6 0V4 M7 4v16 M19 20V4c-3 2-4 5-4 9h4"/></symbol>
+        <symbol id="transport-icon" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 10h14 M8 15h.01 M16 15h.01 M8 18l-2 3 M16 18l2 3"/></symbol>
+        <symbol id="shopping-icon" viewBox="0 0 24 24"><path d="M5 8h14l2 13H3z M9 9V6a3 3 0 0 1 6 0v3"/></symbol>
+        <symbol id="other-icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8 M12 8v8"/></symbol>
+        <symbol id="income-icon" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></symbol>
+        <symbol id="cash-icon" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></symbol>
+        <symbol id="bank-icon" viewBox="0 0 24 24"><path d="m3 8 9-4 9 4M4 9h16M6 10v8m6-8v8m6-8v8M4 20h16"/></symbol>
+        <symbol id="chevron-icon" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+        <path id="quokka-paw" d="M57 110c-6 3-11 12-11 19 0 5 4 8 8 7 5-1 9-6 11-10 3-7 0-14-4-16-1-1-3-1-4 0Z" fill="#c17f47" stroke="#2b2116" stroke-width="2.5"/>
+        <path id="koala-paw" d="M65 114c-6 2-12 9-12 16 0 5 3 8 7 7 5 0 11-5 13-10 3-6 0-11-4-13-1-1-3-1-4 0Z" fill="#97a9a7" stroke="#283132" stroke-width="2.5"/>
+        <path id="peek-shoulders" d="M43 115c1-11 13-17 38-17s37 6 38 17"/>
+      </defs>
+    </svg>
+    <section class="view" id="home" aria-labelledby="home-title">
+      <div class="page-head"><h1 id="home-title" tabindex="-1">Home</h1></div>
+      <div class="home-hero">
+        <div class="metric"><small>Net worth</small><strong class="money" id="net-worth">₱42,860</strong><small>Across your accounts</small></div>
+        <button class="wave" type="button" id="wave" aria-label="Wave hello" title="Wave hello">
+          <svg viewBox="0 0 162 158" aria-hidden="true" data-mascot-art="quokka" hidden>
+            <ellipse cx="81" cy="149" rx="49" ry="5" fill="#0e2505"/>
+            <path d="M51 119c-9 1-16 12-11 17 4 4 11-1 15-6" fill="#8b572f" stroke="#2b2116" stroke-width="2"/>
+            <path d="M57 135c-10 3-15 11-11 13 7 4 21 1 25-2l19-1c9 5 23 5 27 1 3-4-4-10-10-13" fill="#a46837" stroke="#2b2116" stroke-width="2.5"/>
+            <path class="breath" d="M51 120c5-15 14-22 31-22s30 6 35 21c5 18-4 25-36 26-27 0-36-9-30-25Z" fill="#d69556" stroke="#2b2116" stroke-width="2.5"/>
+            <path class="breath" d="M73 113c-9 5-14 17-9 22 6 6 33 5 38-1 4-6-1-16-8-20" fill="#fae2a5"/>
+            <use href="#quokka-paw"/>
+            <g class="head" id="quokka-head">
+              <g class="ear ear-left" style="transform-origin: 55px 55px">
+                <path d="M50 63c-13-5-16-22-8-29 6-5 13 1 18 7l4 13" fill="#c7854a" stroke="#2b2116" stroke-width="2.5"/>
+                <path d="M47 42c-5 3-4 12 2 15l6-5c-2-4-5-11-8-10" fill="#e5a780"/>
+              </g>
+              <g class="ear ear-right" style="transform-origin: 112px 55px">
+                <path d="M104 53c3-12 15-19 22-14 8 7 3 21-5 28" fill="#c7854a" stroke="#2b2116" stroke-width="2.5"/>
+                <path d="M119 46c5-2 7 4 3 10l-7-1c0-4 2-8 4-9" fill="#e5a780"/>
+              </g>
+              <path d="M81 48c-25 0-42 17-43 37-1 19 16 30 43 30 28 0 46-12 45-29-1-20-19-38-45-38Z" fill="#d79757" stroke="#2b2116" stroke-width="2.5"/>
+              <path d="M72 51c1-5 4-10 9-12l-1 9c4-3 9-4 13-3l-5 6" fill="#d79757" stroke="#2b2116" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M61 87c5-5 13-7 20-4 8-3 17-1 23 5 7 9-3 20-22 20S53 96 61 87Z" fill="#fae2a5"/>
+              <g class="gaze">
+                <ellipse class="eye" cx="62" cy="77" rx="3.3" ry="4" fill="#2b2116"/>
+                <ellipse class="eye" cx="102" cy="77" rx="3.3" ry="4" fill="#2b2116"/>
+              </g>
+              <path d="M76 87c0-4 12-4 12 0 0 3-4 5-6 5-2 0-6-2-6-5Z" fill="#2b2116"/>
+              <path d="M74 96c4 6 12 6 16 0" fill="none" stroke="#2b2116" stroke-width="2" stroke-linecap="round"/>
+              <path d="m52 92 5 1m50 0 5-1" stroke="#ad634a" stroke-width="2" stroke-linecap="round"/>
+            </g>
+            <g class="paw">
+              <use href="#quokka-paw" transform="translate(162 0) scale(-1 1)"/>
+            </g>
+            <path class="wave-lines" d="m130 87 5-5m-2 13 7-1" fill="none" stroke="#bff29e" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <svg viewBox="0 0 162 158" aria-hidden="true" data-mascot-art="koala">
+            <ellipse cx="81" cy="149" rx="49" ry="5" fill="#0e2505"/>
+            <g stroke="#283132" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M63 131c-12 2-21 9-16 14 4 5 19 4 26-1l17-1c9 5 24 7 28 1 3-6-7-12-16-13" fill="#7b8d8e"/>
+              <path class="breath" d="M57 115c6-13 14-20 26-20 15 0 25 9 30 22 7 19-6 29-30 29-25 0-34-10-26-31Z" fill="#aabbb9"/>
+              <use href="#koala-paw"/>
+              <path class="breath" d="M71 132c0-10 5-16 13-16 10 0 17 8 17 16 0 7-7 11-16 11-8 0-14-4-14-11Z" fill="#e2ebe2" stroke="none"/>
+            </g>
+            <g class="head" id="koala-head" stroke="#283132" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <g class="ear ear-left" style="transform-origin: 46px 71px">
+                <path d="M52 59c-5-13-17-21-28-17-11 3-18 13-15 25l-3 4 5 2-1 5 5 1c6 12 17 15 29 10" fill="#aabbb9"/>
+                <path d="M43 62c-5-10-12-14-19-11-8 3-10 12-6 20 4 9 13 14 21 9" fill="#e8b7ae" stroke="none"/>
+              </g>
+              <g class="ear ear-right" style="transform-origin: 116px 71px">
+                <path d="M108 58c5-14 18-21 30-16 11 4 16 14 13 26l4 4-5 2 1 5-6 1c-6 10-16 13-25 9" fill="#aabbb9"/>
+                <path d="M118 62c5-10 13-14 20-11 8 4 10 13 5 21-5 9-13 13-20 8" fill="#e8b7ae" stroke="none"/>
+              </g>
+              <path d="M37 75c3-14 13-24 31-29l-4-4c8 0 14 2 17 4 4-3 11-5 16-4l-2 5c16 4 28 14 31 29 5 22-12 39-44 39-31 0-49-16-45-40Z" fill="#b9c9c4"/>
+              <path d="M67 92c4-5 11-7 16-6 9-2 17 3 18 10 0 8-8 13-18 13-11 0-19-7-16-17Z" fill="#e7eee4" stroke="none"/>
+              <g class="gaze" stroke="none">
+                <g class="eye">
+                  <ellipse cx="59" cy="81" rx="3.8" ry="4.6" fill="#283132"/>
+                  <circle cx="60" cy="79.5" r="1.15" fill="#f5faf3"/>
+                </g>
+                <g class="eye">
+                  <ellipse cx="103" cy="81" rx="3.8" ry="4.6" fill="#283132"/>
+                  <circle cx="104" cy="79.5" r="1.15" fill="#f5faf3"/>
+                </g>
+              </g>
+              <path d="M76 81c0-5 3-9 8-9 6 0 8 5 8 11l-1 8c-1 4-5 6-9 4-5-1-6-5-6-14Z" fill="#354046" stroke="none"/>
+              <path d="M81 78c1-2 3-3 5-2" fill="none" stroke="#718181" stroke-width="1.8"/>
+              <path d="M79 100c3 3 7 3 10 0" fill="none" stroke-width="1.8"/>
+              <ellipse cx="56" cy="91" rx="5" ry="2.6" fill="#dba39a" stroke="none"/>
+              <ellipse cx="109" cy="91" rx="5" ry="2.6" fill="#dba39a" stroke="none"/>
+            </g>
+            <g class="paw">
+              <use href="#koala-paw" transform="translate(166 0) scale(-1 1)"/>
+            </g>
+            <path class="wave-lines" d="m128 89 5-5m-2 13 7-1" fill="none" stroke="#bff29e" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="mascot-picker">
+        <span id="mascot-label">Mascot preview</span>
+        <div class="mascot-options" role="group" aria-labelledby="mascot-label">
+          <button type="button" data-mascot="quokka" aria-pressed="false">Quokka</button>
+          <button type="button" data-mascot="koala" aria-pressed="true">Koala</button>
+        </div>
+      </div>
+      <div class="home-stats">
+        <div><small>Income this month</small><strong class="positive">₱28,500</strong></div>
+        <div><small>Spent this month</small><strong id="monthly-spend">₱13,290</strong></div>
+      </div>
+      <div class="activity">
+        <h2>Recent activity</h2>
+        <div class="activity-day" id="today-activity" hidden>
+          <span class="activity-date">Today</span>
+          <div class="activity-entries"></div>
+        </div>
+        <div class="activity-day">
+          <time class="activity-date" datetime="06-24">Jun <strong>24</strong></time>
+          <div class="activity-entries">
+            <div class="activity-row">
+              <span class="entry-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#food-icon"/></svg><span><strong>Groceries</strong><small>Food</small></span></span>
+              <strong>−₱1,120</strong>
+            </div>
+            <div class="activity-row">
+              <span class="entry-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#transport-icon"/></svg><span><strong>Bus fare</strong><small>Transport</small></span></span>
+              <strong>−₱45</strong>
+            </div>
+          </div>
+        </div>
+        <div class="activity-day">
+          <time class="activity-date" datetime="06-15">Jun <strong>15</strong></time>
+          <div class="activity-row">
+            <span class="entry-name"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#income-icon"/></svg><span><strong>Salary</strong><small>Income</small></span></span>
+            <strong class="positive">+₱28,500</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="view" id="wallet" aria-labelledby="wallet-title" hidden>
+      <div class="page-head">
+        <h1 id="wallet-title" tabindex="-1">Wallet</h1>
+        <button type="button" class="primary" id="add-wallet" aria-haspopup="dialog">Add wallet</button>
+      </div>
+      <details class="account-group" id="cash-wallets" data-total-cents="185000" open>
+        <summary><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#chevron-icon"/></svg>Cash &amp; e-wallets</span><span>₱1,850</span></summary>
+        <div class="account"><span class="entry-name"><span class="cash-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#cash-icon"/></svg></span>Cash</span><strong>₱650</strong></div>
+        <div class="account"><span class="entry-name"><img class="account-mark" src="data:image/png;base64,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" width="28" height="28" alt="">GCash</span><strong>₱1,200</strong></div>
+      </details>
+      <details class="account-group" id="bank-accounts" data-total-cents="4101000" open>
+        <summary><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#chevron-icon"/></svg>Bank accounts</span><span>₱41,010</span></summary>
+        <div class="account"><span class="entry-name"><img class="account-mark" src="data:image/png;base64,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" width="28" height="28" alt=""><span>BPI<small>Checking</small></span></span><strong>₱28,510</strong></div>
+        <div class="account"><span class="entry-name"><img class="account-mark" src="data:image/png;base64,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" width="28" height="28" alt=""><span>GoTyme Bank<small>Savings</small></span></span><strong>₱12,500</strong></div>
+      </details>
+    </section>
+    <section class="view" id="budgets" aria-labelledby="budgets-title" hidden>
+      <div class="page-head">
+        <div><h1 id="budgets-title" tabindex="-1">Budgets</h1><p class="muted">Category limits across all accounts</p></div>
+        <button type="button" class="primary" id="add-budget">Add budget</button>
+      </div>
+      <p class="budget-overview" id="budget-overview" role="status"></p>
+      <div class="budget-list" id="budget-list"></div>
+      <div class="foot"><small id="cycle-summary">Monthly cycle starts on day 1</small><button type="button" class="settings-button" id="cycle-button">Cycle settings</button></div>
+    </section>
+    <div class="bottom-controls">
+      <nav class="nav" aria-label="Main navigation">
+        <button type="button" data-view="home" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><use href="#home-icon"/></svg>Home</button>
+        <button type="button" data-view="wallet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><use href="#wallet-icon"/></svg>Wallet</button>
+        <button type="button" data-view="budgets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><use href="#budgets-icon"/></svg>Budgets</button>
+        <svg class="nav-peek wallet-peek" viewBox="0 0 169 128" aria-hidden="true">
+          <use class="peek-shoulders" href="#peek-shoulders" transform="translate(9 0)"/>
+          <g transform="translate(5 -4) rotate(-15 83 88)"><g data-peek-head></g></g>
+          <use data-peek-paw transform="translate(51 113) rotate(25) scale(.82) translate(-59 -123)"/>
+          <use data-peek-paw transform="translate(108 111) rotate(-9) scale(-.8 .8) translate(-59 -123)"/>
+        </svg>
+        <svg class="nav-peek budget-peek" viewBox="0 28 162 100" aria-hidden="true">
+          <use class="peek-shoulders" href="#peek-shoulders"/>
+          <g transform="translate(0 -7)"><g data-peek-head></g></g>
+          <use data-peek-paw transform="translate(46 113) rotate(12) scale(.82) translate(-59 -123)"/>
+          <use data-peek-paw transform="translate(116 113) rotate(-12) scale(-.82 .82) translate(-59 -123)"/>
+        </svg>
+      </nav>
+      <button type="button" class="primary quick-expense" id="add-expense" aria-label="Add expense" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <dialog id="expense-dialog" aria-labelledby="expense-title">
+      <form id="expense-form">
+        <h2 id="expense-title">Add expense</h2>
+        <label>Amount (PHP)<input name="amount" type="number" min="0.01" max="999999" step="0.01" inputmode="decimal" required autofocus></label>
+        <label>What was it for?<input name="name" maxlength="60" pattern=".*\S.*" required></label>
+        <label>Take money from
+          <select name="source" required>
+            <option value="" selected disabled>Choose a source</option>
+            <option>Current pay period</option>
+            <optgroup label="Buckets">
+              <option>Emergency fund</option>
+              <option>Travel</option>
+            </optgroup>
+          </select>
+        </label>
+        <div class="form-actions"><button type="button" class="secondary" data-dismiss="expense-dialog">Cancel</button><button class="primary">Save expense</button></div>
+      </form>
+    </dialog>
+    <dialog id="wallet-dialog" aria-labelledby="wallet-editor-title">
+      <form id="wallet-form">
+        <h2 id="wallet-editor-title">Add wallet</h2>
+        <label>Wallet name<input name="name" maxlength="60" pattern=".*\S.*" required autofocus></label>
+        <label for="wallet-type">Type</label>
+        <select id="wallet-type" name="type">
+          <option value="cash">Cash</option>
+          <option value="wallet">E-wallet</option>
+          <option value="bank">Bank account</option>
+        </select>
+        <label>Opening balance (PHP)<input name="amount" type="number" min="0" max="999999" step="0.01" inputmode="decimal" value="0"></label>
+        <div class="form-actions"><button type="button" class="secondary" data-dismiss="wallet-dialog">Cancel</button><button class="primary">Save wallet</button></div>
+      </form>
+    </dialog>
+    <dialog id="budget-dialog" aria-labelledby="editor-title">
+      <form id="budget-form">
+        <h2 id="editor-title">Add budget</h2>
+        <label>Category<select id="category"></select></label>
+        <label>Limit (PHP)<input id="limit" type="number" min="1" max="999999" step="1" required></label>
+        <div class="form-actions"><button type="button" class="secondary" data-dismiss="budget-dialog">Cancel</button><button class="primary">Save budget</button></div>
+      </form>
+    </dialog>
+    <dialog id="cycle-dialog" aria-labelledby="cycle-title">
+      <form id="cycle-form">
+        <h2 id="cycle-title">Monthly cycle</h2>
+        <label>Start day of the month<input id="cycle-day" type="number" min="1" max="31" step="1" value="1" required></label>
+        <div class="form-actions"><button type="button" class="secondary" data-dismiss="cycle-dialog">Cancel</button><button class="primary">Save settings</button></div>
+      </form>
+    </dialog>
+  </div>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const views = [...document.querySelectorAll(".view")];
+  const nav = [...document.querySelectorAll("[data-view]")];
+  const wave = byId("wave");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let greetingTimer;
+  let greeted = false;
+
+  function playWave() {
+    greeted = true;
+    clearTimeout(greetingTimer);
+    if (reducedMotion.matches) {
+      wave.classList.toggle("is-waving");
+      return;
+    }
+    wave.classList.remove("is-waving");
+    void wave.offsetWidth;
+    wave.classList.add("is-waving");
+  }
+
+  function showView(id, focus = true) {
+    views.forEach(view => { view.hidden = view.id !== id; });
+    nav.forEach(button => {
+      if (button.dataset.view === id) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    if (focus) byId(id + "-title").focus({ preventScroll: true });
+    clearTimeout(greetingTimer);
+    if (id !== "home") wave.classList.remove("is-waving");
+    if (id === "home" && !greeted && !reducedMotion.matches) {
+      greetingTimer = setTimeout(() => {
+        if (!reducedMotion.matches) playWave();
+      }, 450);
+    }
+  }
+  nav.forEach(button => button.addEventListener("click", () => showView(button.dataset.view)));
+  const initialView = new URLSearchParams(location.search).get("view");
+  showView(views.some(view => view.id === initialView) ? initialView : "home", false);
+
+  byId("theme").addEventListener("click", event => {
+    const dark = byId("app").dataset.dark !== "true";
+    byId("app").dataset.dark = String(dark);
+    event.currentTarget.textContent = dark ? "Light mode" : "Dark mode";
+  });
+  const mascotOptions = [...document.querySelectorAll("[data-mascot]")];
+  const mascotArt = [...wave.querySelectorAll("[data-mascot-art]")];
+  const peekHeads = document.querySelectorAll("[data-peek-head]");
+  const peekPaws = document.querySelectorAll("[data-peek-paw]");
+  function showMascot(name) {
+    wave.classList.remove("is-waving");
+    byId("app").dataset.mascotStyle = name;
+    mascotArt.forEach(art => art.toggleAttribute("hidden", art.dataset.mascotArt !== name));
+    peekHeads.forEach(peek => {
+      const head = byId(name + "-head").cloneNode(true);
+      head.removeAttribute("id");
+      peek.replaceChildren(head);
+    });
+    peekPaws.forEach(paw => paw.setAttribute("href", "#" + name + "-paw"));
+    mascotOptions.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.mascot === name)));
+  }
+  showMascot("koala");
+  mascotOptions.forEach(button => button.addEventListener("click", () => showMascot(button.dataset.mascot)));
+  wave.addEventListener("click", playWave);
+  wave.addEventListener("animationend", event => {
+    if (event.animationName === "wave") wave.classList.remove("is-waving");
+  });
+
+  const budgets = [
+    { name: "Food", icon: "food", spent: 3180, limit: 5000, interval: "Monthly" },
+    { name: "Transport", icon: "transport", spent: 1460, limit: 2000, interval: "Monthly" },
+    { name: "Shopping", icon: "shopping", spent: 1240, limit: 1000, interval: "Weekly" },
+    { name: "Bills", icon: "other", spent: 0, limit: 0, interval: "Monthly" },
+    { name: "Entertainment", icon: "other", spent: 0, limit: 0, interval: "Monthly" },
+  ];
+  const money = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", maximumFractionDigits: 0 });
+  const cashAmount = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", trailingZeroDisplay: "stripIfInteger" });
+  let spentCents = 1329000;
+  let netWorthCents = 4286000;
+
+  for (const name of ["expense", "wallet"]) {
+    byId("add-" + name).addEventListener("click", () => {
+      byId(name + "-form").reset();
+      byId(name + "-dialog").showModal();
+    });
+  }
+
+  byId("expense-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const cents = Math.round(Number(data.get("amount")) * 100);
+    const row = document.createElement("div");
+    row.className = "activity-row";
+    row.innerHTML = '<span class="entry-name"><span><strong></strong><small></small></span></span><strong></strong>';
+    row.querySelector(".entry-name strong").textContent = data.get("name").trim();
+    row.querySelector("small").textContent = data.get("source");
+    row.lastElementChild.textContent = cashAmount.format(-cents / 100);
+    const today = byId("today-activity");
+    today.hidden = false;
+    today.querySelector(".activity-entries").prepend(row);
+    spentCents += cents;
+    byId("monthly-spend").textContent = cashAmount.format(spentCents / 100);
+    byId("expense-dialog").close();
+    showView("home");
+    row.scrollIntoView({ block: "center" });
+  });
+
+  byId("wallet-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const type = byId("wallet-type");
+    const group = byId(type.value === "bank" ? "bank-accounts" : "cash-wallets");
+    const cents = Math.round(Number(data.get("amount")) * 100);
+    const row = document.createElement("div");
+    row.className = "account";
+    row.innerHTML = '<span class="entry-name"><span class="cash-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><use/></svg></span><span><span></span><small></small></span></span><strong></strong>';
+    row.querySelector("use").setAttribute("href", "#" + type.value + "-icon");
+    row.querySelector(".entry-name > span:last-child > span").textContent = data.get("name").trim();
+    row.querySelector("small").textContent = type.selectedOptions[0].text;
+    row.lastElementChild.textContent = cashAmount.format(cents / 100);
+    group.append(row);
+    group.open = true;
+    const total = Number(group.dataset.totalCents) + cents;
+    group.dataset.totalCents = total;
+    group.querySelector("summary").lastElementChild.textContent = cashAmount.format(total / 100);
+    netWorthCents += cents;
+    byId("net-worth").textContent = cashAmount.format(netWorthCents / 100);
+    byId("wallet-dialog").close();
+  });
+
+  const budgetDialog = byId("budget-dialog");
+  const category = byId("category");
+  const limit = byId("limit");
+  function renderBudgets() {
+    const active = budgets.filter(item => item.limit);
+    const overCount = active.filter(item => item.spent > item.limit).length;
+    const overview = byId("budget-overview");
+    overview.textContent = overCount ? `${overCount} of ${active.length} over limit` : "All budgets within limits";
+    overview.dataset.over = String(overCount > 0);
+    active.sort((first, second) => Number(second.spent > second.limit) - Number(first.spent > first.limit));
+    byId("budget-list").innerHTML = active.map(item => {
+      const remaining = item.limit - item.spent;
+      const over = remaining < 0;
+      const status = over ? money.format(-remaining) + " over budget" : money.format(remaining) + " left";
+      return `<article class="budget${over ? " is-over" : ""}">
+        <button type="button" class="budget-head" data-edit="${item.name}" aria-label="Edit ${item.name} budget">
+          <span class="budget-title"><span class="budget-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><use href="#${item.icon}-icon"/></svg></span>
+          <span><strong>${item.name}</strong><small>${item.interval}</small></span></span>
+          <span class="budget-numbers"><strong>${money.format(item.spent)}</strong><small>of ${money.format(item.limit)}</small></span>
+        </button>
+        <progress value="${Math.min(item.spent, item.limit)}" max="${item.limit}" aria-label="${item.name} budget used"></progress>
+        <small class="remaining">${status}</small>
+      </article>`;
+    }).join("");
+    byId("add-budget").disabled = budgets.every(item => item.limit);
+  }
+  function openBudget(name) {
+    const choices = name ? budgets.filter(item => item.name === name) : budgets.filter(item => !item.limit);
+    category.replaceChildren(...choices.map(item => new Option(item.name, item.name)));
+    limit.value = choices[0].limit || "";
+    byId("editor-title").textContent = name ? "Edit " + name + " budget" : "Add budget";
+    budgetDialog.showModal();
+  }
+  byId("add-budget").addEventListener("click", () => openBudget());
+  byId("budget-list").addEventListener("click", event => {
+    const button = event.target.closest("[data-edit]");
+    if (button) openBudget(button.dataset.edit);
+  });
+  byId("budget-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const item = budgets.find(item => item.name === category.value);
+    item.limit = limit.valueAsNumber;
+    renderBudgets();
+    budgetDialog.close();
+    document.querySelector(`[data-edit="${item.name}"]`)?.focus();
+  });
+  const cycleDialog = byId("cycle-dialog");
+  let cycleDay = 1;
+  byId("cycle-button").addEventListener("click", () => {
+    byId("cycle-day").value = cycleDay;
+    cycleDialog.showModal();
+  });
+  byId("cycle-form").addEventListener("submit", event => {
+    event.preventDefault();
+    cycleDay = byId("cycle-day").valueAsNumber;
+    byId("cycle-summary").textContent = "Monthly cycle starts on day " + cycleDay;
+    cycleDialog.close();
+  });
+  document.querySelectorAll("[data-dismiss]").forEach(button => {
+    button.addEventListener("click", () => byId(button.dataset.dismiss).close());
+  });
+  renderBudgets();
+</script>
+</body>
+</html>

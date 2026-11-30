@@ -712,7 +712,8 @@ export default function Home() {
       <Text style={appearance === "primary" ? s.buttonText : s.secondaryButtonText}>{label}</Text>
     </Pressable>
   );
-  const mainWorkspace = ["home", "accounts", "account"].includes(routeView);
+  const mainWorkspace = ["home", "accounts", "account", "budgets"].includes(routeView);
+  const budgetsSelected = routeView === "budgets";
   /** Push a main Home or Wallet route when it differs from the current route.
    * @param view - Destination main workspace.
    */
@@ -1254,7 +1255,7 @@ export default function Home() {
         )}
         </View>
       </ScrollView>
-      {saved && mainWorkspace && phase === "ready" && !accountForm && !transactionMode && !transferOpen && !budgetOpen ? (
+      {saved && mainWorkspace && phase === "ready" && !accountForm && !transactionMode && !transferOpen ? (
         <View accessibilityRole="navigation" accessibilityLabel="Main navigation" style={s.bottomNav}>
           <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "home" }} aria-current={routeView === "home" ? "page" : undefined} onPress={() => navigateMain("home")} style={[s.navItem, routeView === "home" && s.navItemSelected]}>
             <NavigationIcon name="home" selected={routeView === "home"} />
@@ -1264,9 +1265,15 @@ export default function Home() {
             <NavigationIcon name="wallet" selected={routeView === "accounts" || routeView === "account"} />
             <Text style={[s.navLabel, (routeView === "accounts" || routeView === "account") && s.navLabelSelected]}>Wallet</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => void openBudgetWorkspace()} style={s.navItem}>
-            <NavigationIcon name="budgets" />
-            <Text style={s.navLabel}>Budgets</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: budgetsSelected }}
+            aria-current={budgetsSelected ? "page" : undefined}
+            onPress={() => { if (!budgetsSelected) void openBudgetWorkspace(); }}
+            style={[s.navItem, budgetsSelected && s.navItemSelected]}
+          >
+            <NavigationIcon name="budgets" selected={budgetsSelected} />
+            <Text style={[s.navLabel, budgetsSelected && s.navLabelSelected]}>Budgets</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Add transaction" onPress={() => void openQuickEntry()} style={[s.navItem, s.addNavItem]}>
             <NavigationIcon name="add" selected />
