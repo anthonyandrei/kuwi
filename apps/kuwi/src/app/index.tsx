@@ -876,6 +876,7 @@ export default function Home() {
                 onAccountChange={(accountId) => {
                   const nextAccount = saved.accounts.find((item) => item.id === accountId);
                   if (nextAccount) setSelectedAccount(nextAccount);
+                  if (routeView === "quick-entry") replaceView("quick-entry", accountId, activeRoute.mode === "income" ? "income" : "expense");
                   void database<TransactionLedger>("ledger", { accountId })
                     .then(setTransactionLedger)
                     .catch((failure: Error) => setError(failure.message));

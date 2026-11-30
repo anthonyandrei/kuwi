@@ -1631,11 +1631,16 @@ test("Wallet quick entry records money out and eligible money in for the selecte
   await expect(moneyOut).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Cash · PHP", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Reserve · PHP", exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Add transaction", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reserve · PHP", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Cash · PHP", exact: true })).toHaveAttribute("aria-pressed", "false");
   await page.getByLabel("Expense amount", { exact: true }).fill("25.00");
   await page.getByLabel("Expense note", { exact: true }).fill("Reserve purchase");
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
 
   await addButton.click();
+  await page.getByRole("button", { name: "Reserve · PHP", exact: true }).click();
   await moneyIn.click();
   await expect(moneyIn).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Amount (PHP)", { exact: true })).toBeVisible();
@@ -1643,6 +1648,7 @@ test("Wallet quick entry records money out and eligible money in for the selecte
   await page.getByLabel("Income note", { exact: true }).fill("Cash refund");
   await page.getByRole("button", { name: "Save income", exact: true }).click();
 
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await page.getByRole("button", { name: "View account Reserve", exact: true }).click();
   await expect(page.getByText("₱315.00", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
