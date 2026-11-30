@@ -68,7 +68,7 @@ async function finishSetup(page) {
   await page.getByLabel("Opening balance (PHP)", { exact: true }).fill("1000");
   await page.getByRole("button", { name: "Save my account", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
 }
 
@@ -784,7 +784,7 @@ test("backup round trip rejects bad files and reopens offline with the restored 
     });
     page = await context.newPage();
     await page.goto("/");
-    await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
     await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱909.75");
     await page.getByRole("button", { name: "View account Cash", exact: true }).click();
     await page.getByRole("button", { name: "Add expense", exact: true }).click();

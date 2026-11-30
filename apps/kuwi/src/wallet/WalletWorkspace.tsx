@@ -182,6 +182,9 @@ export function WalletWorkspace({
         >
           <Text style={styles.actionText}>{hidden ? "Show balances" : "Hide balances"}</Text>
         </Pressable>
+        <Pressable accessibilityRole="button" onPress={onAddAccount} style={styles.addWalletButton}>
+          <Text style={styles.addWalletButtonText}>Add wallet</Text>
+        </Pressable>
       </View>
 
       {currencyTotals.size ? (
@@ -383,6 +386,8 @@ const styles = StyleSheet.create({
   cardActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   actionText: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "600" },
   visibilityButton: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "var(--kuwi-selected)" },
+  addWalletButton: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, backgroundColor: sage },
+  addWalletButtonText: { color: "var(--kuwi-accent-on)", fontSize: 14, lineHeight: 20, fontWeight: "700" },
   emptyGroup: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 20, paddingVertical: 8 },
   emptyState: { padding: 20, gap: 8, borderRadius: 18, backgroundColor: "var(--kuwi-selected)" },
   createGroup: { gap: 12, padding: 16, borderRadius: 18, backgroundColor: "var(--kuwi-selected)" },

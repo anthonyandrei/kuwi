@@ -173,8 +173,8 @@ export default function Home() {
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const [transactionLedger, setTransactionLedger] = useState<TransactionLedger | null>(null);
   const [homeDashboard, setHomeDashboard] = useState<HomeDashboard | null>(null);
-  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
-  const [quickAccountId, setQuickAccountId] = useState<string | null>(null);
+  const [quickEntry, setQuickEntry] = useState(false);
+  const quickEntryReturnView = useRef<{ view: string; accountId?: string }>({ view: "home" });
   const [transactionMode, setTransactionMode] = useState<"expense" | "income" | "history" | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [budgetState, setBudgetState] = useState<BudgetState | null>(null);
@@ -322,15 +322,16 @@ export default function Home() {
       const view = activeRoute.view;
       const supportedViews = [
         "home", "accounts", "account", "new-account", "edit-account", "expense", "income",
-        "history", "transaction-edit", "transfer", "budgets", "data-management",
+        "history", "transaction-edit", "quick-entry", "transfer", "budgets", "data-management",
         "troubleshooting", "backup-review",
       ];
       if (!supportedViews.includes(view)) {
         replaceView("accounts");
         return;
       }
-      const accountViews = ["account", "edit-account", "expense", "income", "history", "transaction-edit", "transfer"];
+      const accountViews = ["account", "edit-account", "expense", "income", "history", "transaction-edit", "quick-entry", "transfer"];
       setSelectedAccount(accountViews.includes(view) ? account ?? null : null);
+      setQuickEntry(view === "quick-entry");
       if (view === "home") {
         void database<HomeDashboard | null>("dashboard")
           .then((dashboard) => setHomeDashboard(dashboard))
@@ -346,8 +347,10 @@ export default function Home() {
 
       if (accountViews.includes(view) && !account) {
         replaceView("accounts");
-      } else if (["expense", "income", "history", "transaction-edit"].includes(view) && account) {
-        const mode = view === "transaction-edit" ? "history" : view as "expense" | "income" | "history";
+      } else if (["expense", "income", "history", "transaction-edit", "quick-entry"].includes(view) && account) {
+        const mode = view === "transaction-edit" ? "history" : view === "quick-entry"
+          ? activeRoute.mode === "income" ? "income" : "expense"
+          : view as "expense" | "income" | "history";
         setTransactionMode(mode);
         void database<TransactionLedger>("ledger", { accountId: account.id }).then(setTransactionLedger).catch((failure: Error) => setError(failure.message));
       } else if (view === "transfer" && account) {
@@ -369,7 +372,7 @@ export default function Home() {
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [routeKey, saved, activeRoute.accountId, activeRoute.view, accountForm, backupCandidate, replaceView]);
+  }, [routeKey, saved, activeRoute.accountId, activeRoute.mode, activeRoute.view, accountForm, backupCandidate, replaceView]);
 
   useEffect(() => {
     if (!saved) return;
@@ -527,7 +530,7 @@ export default function Home() {
    */
   async function openAccountWorkspace(account: Account, mode: "expense" | "income" | "history") {
     setError("");
-    setQuickActionsOpen(false);
+    setQuickEntry(false);
     setSelectedAccount(account);
     try {
       const ledger = await database<TransactionLedger>("ledger", { accountId: account.id });
@@ -537,16 +540,6 @@ export default function Home() {
     } catch (failure) {
       setError((failure as Error).message);
     }
-  }
-  /** Open a selected account's transfer workspace from the compact Add menu.
-   * @param account - Source account selected in the Add menu.
-   */
-  function openAccountTransfer(account: Account) {
-    setQuickActionsOpen(false);
-    setSelectedAccount(account);
-    setTransactionMode(null);
-    setTransferOpen(true);
-    pushView("transfer", account.id);
   }
   /** Read canonical category budgets and derived progress before navigation.
    * @returns Resolves after opening the budget view or displaying a storage error.
@@ -720,7 +713,6 @@ export default function Home() {
     </Pressable>
   );
   const mainWorkspace = ["home", "accounts", "account"].includes(routeView);
-  const quickAccount = saved?.accounts.find((item) => item.id === quickAccountId) ?? null;
   /** Push a main Home or Wallet route when it differs from the current route.
    * @param view - Destination main workspace.
    */
@@ -739,9 +731,24 @@ export default function Home() {
     }
     void openAccountWorkspace(account, "history");
   }
-  function openQuickActions() {
-    setQuickAccountId(saved?.accounts.length === 1 ? saved.accounts[0].id : null);
-    setQuickActionsOpen(true);
+  async function openQuickEntry() {
+    const account = saved?.accounts[0];
+    if (!account) {
+      navigateMain("accounts");
+      return;
+    }
+    quickEntryReturnView.current = { view: routeView, accountId: selectedAccount?.id };
+    setError("");
+    try {
+      const ledger = await database<TransactionLedger>("ledger", { accountId: account.id });
+      setSelectedAccount(account);
+      setTransactionLedger(ledger);
+      setTransactionMode("expense");
+      setQuickEntry(true);
+      pushView("quick-entry", account.id, "expense");
+    } catch (failure) {
+      setError((failure as Error).message);
+    }
   }
   return (
     <View style={s.appFrame}>
@@ -812,51 +819,6 @@ export default function Home() {
             </View>
           </View>
         </Modal>
-        <Modal
-          visible={quickActionsOpen}
-          transparent
-          animationType={reduceMotion ? "none" : "slide"}
-          onRequestClose={() => setQuickActionsOpen(false)}
-        >
-          <View style={s.overlay}>
-            <View style={s.quickSheet}>
-              <Text style={s.sectionTitle}>Add a transaction</Text>
-              {saved?.accounts.length ? (
-                <>
-                  <Text style={s.note}>Choose an account for your next action.</Text>
-                  <ScrollView style={s.quickAccounts} keyboardShouldPersistTaps="handled">
-                    {saved.accounts.map((item) => (
-                      <Pressable
-                        key={item.id}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: quickAccountId === item.id }}
-                        onPress={() => setQuickAccountId(item.id)}
-                        style={[s.quickAccount, quickAccountId === item.id && s.quickAccountSelected]}
-                      >
-                        <Text style={s.label}>{item.name}</Text>
-                        <Text style={s.note}>{item.type === "assets" ? "Assets" : item.type === "credit" ? "Credit" : "Debit"} · {item.currency_code}</Text>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                </>
-              ) : (
-                <View style={s.emptyQuickActions}>
-                  <Text style={s.note}>Add an account in Wallet before recording activity.</Text>
-                  {button("Open Wallet", () => { setQuickActionsOpen(false); navigateMain("accounts"); }, false, "secondary")}
-                </View>
-              )}
-              {quickAccount ? (
-                <View style={s.quickActions}>
-                  {button("Add expense", () => void openAccountWorkspace(quickAccount, "expense"))}
-                  {quickAccount.type !== "assets" ? button("Add income", () => void openAccountWorkspace(quickAccount, "income"), false, "secondary") : null}
-                  {quickAccount.type !== "assets" ? button("Transfer between accounts", () => openAccountTransfer(quickAccount), false, "secondary") : null}
-                  {button("Transaction history", () => void openAccountWorkspace(quickAccount, "history"), false, "secondary")}
-                </View>
-              ) : null}
-              {button("Close", () => setQuickActionsOpen(false), false, "secondary")}
-            </View>
-          </View>
-        </Modal>
         {phase === "loading" ? (
           <Text style={s.copy}>Opening your local account…</Text>
         ) : phase === "error" || phase === "closed" ? (
@@ -901,16 +863,31 @@ export default function Home() {
                   replaceView("account", result.ledger.account.id);
                 }}
               />
-            ) : transactionMode && transactionLedger && (routeView === transactionMode || routeView === "transaction-edit") ? (
+            ) : transactionMode && transactionLedger && (routeView === transactionMode || routeView === "transaction-edit" || routeView === "quick-entry") ? (
               <TransactionWorkspace
                 mode={transactionMode}
                 ledger={transactionLedger}
+                quickEntry={quickEntry}
                 activeRoute={routeView}
                 activeTransactionId={activeRoute.transactionId}
                 onNavigate={(view, accountId, transactionId) => {
                   pushView(view, accountId, undefined, transactionId);
                 }}
-                onBack={() => { setTransactionMode(null); backTo("account", selectedAccount?.id); }}
+                onAccountChange={(accountId) => {
+                  const nextAccount = saved.accounts.find((item) => item.id === accountId);
+                  if (nextAccount) setSelectedAccount(nextAccount);
+                  void database<TransactionLedger>("ledger", { accountId })
+                    .then(setTransactionLedger)
+                    .catch((failure: Error) => setError(failure.message));
+                }}
+                onModeChange={(mode, accountId) => replaceView("quick-entry", accountId, mode)}
+                onBack={() => {
+                  setTransactionMode(null);
+                  if (quickEntry) {
+                    setQuickEntry(false);
+                    backTo(quickEntryReturnView.current.view, quickEntryReturnView.current.accountId);
+                  } else backTo("account", selectedAccount?.id);
+                }}
                 onLedgerChange={(next) => {
                   setTransactionLedger(next);
                   setSelectedAccount(next.account);
@@ -1098,7 +1075,7 @@ export default function Home() {
               <HomeWorkspace
                 dashboard={homeDashboard}
                 onOpenHistory={openHistory}
-                onAddTransaction={openQuickActions}
+                onAddTransaction={() => void openQuickEntry()}
                 onOpenWallet={() => navigateMain("accounts")}
               />
             ) : <Text style={s.copy}>Loading your activity…</Text>
@@ -1290,12 +1267,9 @@ export default function Home() {
             <NavigationIcon name="budgets" />
             <Text style={s.navLabel}>Budgets</Text>
           </Pressable>
-          {routeView !== "home" || screenWidth < 768 ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Add transaction or transfer" onPress={openQuickActions} style={[s.navItem, s.addNavItem]}>
-              <NavigationIcon name="add" selected />
-              <Text style={[s.navLabel, s.navLabelSelected]}>Add</Text>
-            </Pressable>
-          ) : null}
+          <Pressable accessibilityRole="button" accessibilityLabel="Add transaction" onPress={() => void openQuickEntry()} style={[s.navItem, s.addNavItem]}>
+            <NavigationIcon name="add" selected />
+          </Pressable>
         </View>
       ) : null}
     </View>
@@ -1394,16 +1368,10 @@ const s = StyleSheet.create({
   currencyOption: { minWidth: 54, minHeight: 44, alignItems: "center", justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 11, borderWidth: 1, borderColor: "var(--kuwi-input-border)", backgroundColor: "var(--kuwi-surface)" },
   lockedInput: { opacity: 0.65, backgroundColor: "var(--kuwi-selected)" },
   balance: { fontSize: 36, fontWeight: "600", color: ink },
-  quickSheet: { maxHeight: "82%", padding: 22, gap: 14, paddingBottom: "max(22px, env(safe-area-inset-bottom))", borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: cream },
-  quickAccounts: { flexShrink: 1, minHeight: 50 },
-  emptyQuickActions: { gap: 14 },
-  quickAccount: { padding: 14, marginBottom: 8, gap: 4, borderRadius: 14, backgroundColor: "var(--kuwi-surface)" },
-  quickAccountSelected: { borderWidth: 2, borderColor: sage, backgroundColor: "var(--kuwi-selected)" },
-  quickActions: { gap: 8 },
   bottomNav: { flexDirection: "row", justifyContent: "space-around", alignItems: "center", gap: 4, paddingTop: 8, paddingBottom: "max(8px, env(safe-area-inset-bottom))", paddingLeft: "max(12px, env(safe-area-inset-left))", paddingRight: "max(12px, env(safe-area-inset-right))", borderTopWidth: 1, borderTopColor: "var(--kuwi-divider)", backgroundColor: "var(--kuwi-surface)" },
   navItem: { flex: 1, minWidth: 52, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 1, borderRadius: 14 },
   navItemSelected: { backgroundColor: "var(--kuwi-selected)" },
   navLabel: { color: "var(--kuwi-secondary-text)", fontSize: 11, lineHeight: 15, fontWeight: "600" },
   navLabelSelected: { color: ink, fontWeight: "700" },
-  addNavItem: { backgroundColor: "var(--kuwi-selected)" },
+  addNavItem: { flex: 0, width: 52, height: 52, minWidth: 52, padding: 0, borderRadius: 26, backgroundColor: sage },
 });

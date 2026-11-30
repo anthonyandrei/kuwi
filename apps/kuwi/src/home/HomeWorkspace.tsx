@@ -191,7 +191,7 @@ export function HomeWorkspace({
           <Text style={styles.note}>Welcome, {dashboard.preferred_name}.</Text>
         </View>
         {wide ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Add transaction or transfer" onPress={onAddTransaction} style={styles.headerAction}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Add transaction" onPress={onAddTransaction} style={styles.headerAction}>
             <Text style={styles.primaryButtonText}>Add transaction</Text>
           </Pressable>
         ) : null}

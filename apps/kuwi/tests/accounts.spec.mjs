@@ -306,7 +306,7 @@ async function finishSetup(page, {
   await page.getByLabel(`Opening balance (${currency})`).fill(openingBalance);
   await page.getByRole("button", { name: "Save my account" }).click();
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
 }
 
@@ -368,9 +368,9 @@ test("a populated legacy build updates on the same origin and reopens offline", 
     storageFault.legacyBuild = false;
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "Home", exact: true }).click();
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true }).click();
     await expect(page.getByText("Welcome, Anthony.", { exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
     await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,234.56");
     await page.getByRole("button", { name: "View account Cash" }).click();
     await page.getByRole("button", { name: "Add expense" }).click();
@@ -454,7 +454,7 @@ test("a legacy expense and backup survive the shell update", async ({
     await expect(page.getByRole("alert")).toContainText("Simulated version 4 migration failure");
     await page.reload();
     await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
     await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,224.56");
     await page.getByRole("button", { name: "View account Cash" }).click();
@@ -568,7 +568,7 @@ test("accounts can be added and renamed, with linked balances retained offline",
   await context.setOffline(true);
   const reopened = await context.newPage();
   await reopened.goto("/");
-  await reopened.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await reopened.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(reopened.getByText("Trip wallet", { exact: true })).toBeVisible();
   await expect(reopened.getByRole("button", { name: "View account Trip wallet", exact: true })).toContainText("₱250.75");
 });
@@ -761,7 +761,7 @@ test("expense and income edits move effects between accounts and deletions prese
   await context.setOffline(true);
   const reopened = await context.newPage();
   await reopened.goto("/");
-  await reopened.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await reopened.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(reopened.getByRole("button", { name: /View account Cash/ })).toContainText("₱995.00");
   await expect(reopened.getByRole("button", { name: /View account Reserve/ })).toContainText("₱200.00");
   await reopened.getByRole("button", { name: "View account Cash" }).click();
@@ -913,7 +913,7 @@ test("a populated v4 database migrates while keeping account and transaction ide
 }) => {
   storageFault.current = "upgradeV4";
   await page.goto("/");
-  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,013.00");
   await expect(page.getByRole("button", { name: /View account Reserve/ })).toContainText("₱200.00");
   await page.getByRole("button", { name: "View account Cash" }).click();
@@ -941,7 +941,7 @@ test("a populated v5 database gains transfer relations without losing transactio
 }) => {
   storageFault.current = "upgradeV5";
   await page.goto("/");
-  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,013.00");
   await expect(page.getByRole("button", { name: /View account Reserve/ })).toContainText("₱200.00");
   await page.getByRole("button", { name: "View account Cash" }).click();
@@ -988,7 +988,7 @@ test("a failed v6 migration rolls back and retries from a populated v5 database"
   await expect(page.getByRole("alert")).toContainText("Simulated transfer migration failure");
 
   await page.reload();
-  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,013.00");
   await expect(page.getByRole("button", { name: /View account Reserve/ })).toContainText("₱200.00");
   await page.getByRole("button", { name: "View account Cash" }).click();
@@ -1007,7 +1007,7 @@ test("a populated v4 transfer database keeps its transfer and linked fee through
 }) => {
   storageFault.current = "upgradeV4Transfer";
   await page.goto("/");
-  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱908.44");
   await expect(page.getByRole("button", { name: /View account Reserve/ })).toContainText("₱300.00");
   await page.getByRole("button", { name: "View account Cash" }).click();
@@ -1221,7 +1221,7 @@ test("a failed v7 currency migration preserves a populated v6 transfer store", a
   await page.goto("/");
   await expect(page.getByRole("alert")).toContainText("Simulated currency migration failure");
   await page.reload();
-  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱908.44");
   await page.getByRole("button", { name: "View account Cash" }).click();
   await page.getByRole("button", { name: "Transaction history" }).click();
@@ -1239,7 +1239,7 @@ test("a populated budget-only v7 store retries into v8 without losing budget or 
   await expect(page.getByRole("alert")).toContainText("no such table");
 
   await page.reload();
-  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱908.44");
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
@@ -1270,7 +1270,7 @@ test("a populated currency-aware v7 store keeps received amounts when budgets ar
 }) => {
   storageFault.current = "upgradeV7Currency";
   await page.goto("/");
-  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱908.44");
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
@@ -1328,7 +1328,7 @@ test("migrates a populated v1 database into derived account balances", async ({
   storageFault.current = "migrateV1";
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
   await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,234.56");
   await page.getByRole("button", { name: "Edit account Cash" }).click();
@@ -1357,7 +1357,7 @@ test("migrates a populated v1 database into derived account balances", async ({
   await page.getByRole("button", { name: "Close database" }).click();
   await context.setOffline(true);
   await second.getByRole("button", { name: "Retry opening" }).click();
-  await second.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await second.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(second.getByText("Migrated cash", { exact: true })).toBeVisible();
   await expect(second.getByRole("button", { name: /View account Migrated cash/ })).toContainText("₱1,224.56");
   await second.getByRole("button", { name: "View account Migrated cash" }).click();
@@ -1380,7 +1380,7 @@ test("a failed v1 migration keeps the populated database for a successful retry"
   await expect(page.getByRole("alert")).toContainText("Simulated migration failure");
   await expect(page.getByRole("button", { name: "Retry opening" })).toBeVisible();
   await page.getByRole("button", { name: "Retry opening" }).click();
-  await page.getByRole("tab", { name: "Wallet", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,234.56");
   await page.getByRole("button", { name: "Edit account Cash" }).click();
   await page.getByLabel("Account name").fill("After retry");
