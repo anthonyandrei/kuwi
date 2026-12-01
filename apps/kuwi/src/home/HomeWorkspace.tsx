@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import type { DashboardTransaction, DashboardTransfer, HomeDashboard } from "../storage/client";
@@ -98,6 +98,7 @@ type TimelineItem = {
 function timelineItems(
   transactions: DashboardTransaction[],
   transfers: DashboardTransfer[],
+  focusedId?: string,
 ): TimelineItem[] {
   const transactionItems = transactions.map((item): TimelineItem => ({
     id: `${item.kind}:${item.id}`,
@@ -123,25 +124,31 @@ function timelineItems(
       : `${formattedMoney(item.amount_minor, item.from_currency_code, item.from_decimal_places)} ${item.from_currency_code} → ${formattedMoney(item.received_amount_minor, item.to_currency_code, item.to_decimal_places)} ${item.to_currency_code}`,
     planned: false,
   }));
-  return [...transactionItems, ...transferItems]
-    .sort((left, right) => right.date.localeCompare(left.date) || right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id))
-    .slice(0, 12);
+  const sorted = [...transactionItems, ...transferItems]
+    .sort((left, right) => right.date.localeCompare(left.date) || right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id));
+  const recent = sorted.slice(0, 12);
+  const focusedItem = focusedId ? sorted.find((item) => item.id === focusedId) : undefined;
+  if (focusedItem && !recent.some((item) => item.id === focusedItem.id)) recent.push(focusedItem);
+  return recent.sort((left, right) => right.date.localeCompare(left.date) || right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id));
 }
 
 /** Show balances and recent activity before period spending analysis.
  * @param dashboard - Canonical profile, accounts, categories, and finance records.
- * @param onOpenHistory - Opens the referenced account's transaction history.
+ * @param onOpenHistory - Opens history focused on the selected activity row.
+ * @param savedActivity - A newly saved row to announce and bring into view.
  * @param onAddTransaction - Opens the existing transaction choices.
  * @param onOpenWallet - Opens Wallet for account setup.
  */
 export function HomeWorkspace({
   dashboard,
   onOpenHistory,
+  savedActivity,
   onAddTransaction,
   onOpenWallet,
 }: {
   dashboard: HomeDashboard;
-  onOpenHistory: (accountId: string) => void;
+  onOpenHistory: (accountId: string, transactionId?: string) => void;
+  savedActivity: { id: string; message: string } | null;
   onAddTransaction: () => void;
   onOpenWallet: () => void;
 }) {
@@ -149,6 +156,7 @@ export function HomeWorkspace({
   const compact = width < 360;
   const wide = width >= 768;
   const [period, setPeriod] = useState<HomePeriod>("weekly");
+  const [pinnedActivityId, setPinnedActivityId] = useState<string | null>(null);
   const [currency, setCurrency] = useState(() => {
     const available = new Set(dashboard.accounts.map((account) => account.currency_code));
     return available.has(dashboard.preferred_currency)
@@ -185,11 +193,25 @@ export function HomeWorkspace({
         { key: "remaining", label: "Remaining categories", amount: categoryTotals.slice(5).reduce((sum, item) => sum + item.amount, 0) },
       ]
     : categoryTotals.map((item) => ({ ...item, key: `category:${item.label}` }));
-  const recent = useMemo(() => timelineItems(dashboard.transactions, dashboard.transfers), [dashboard.transactions, dashboard.transfers]);
+  const recent = useMemo(
+    () => timelineItems(dashboard.transactions, dashboard.transfers, savedActivity?.id ?? pinnedActivityId ?? undefined),
+    [dashboard.transactions, dashboard.transfers, savedActivity?.id, pinnedActivityId],
+  );
   const rangeText = range.start === range.end ? dateLabel(range.start) : `${dateLabel(range.start)} to ${dateLabel(range.end)}`;
   const dateGroups = new Map<string, TimelineItem[]>();
   for (const item of recent) dateGroups.set(item.date, [...(dateGroups.get(item.date) ?? []), item]);
   const anyActivity = dashboard.transactions.length > 0 || dashboard.transfers.length > 0;
+
+  useEffect(() => {
+    if (!savedActivity) return;
+    if (!recent.some((item) => item.id === savedActivity.id)) return;
+    const frame = requestAnimationFrame(() => {
+      setPinnedActivityId(savedActivity.id);
+      document.getElementById(`home-activity-${savedActivity.id}`)
+        ?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [savedActivity, recent]);
 
   return (
     <View style={styles.workspace}>
@@ -244,6 +266,7 @@ export function HomeWorkspace({
             </Pressable>
           ) : null}
         </View>
+        {savedActivity ? <Text accessibilityRole="status" style={styles.saveAnnouncement}>{savedActivity.message}</Text> : null}
         {!anyActivity ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>Nothing recorded yet</Text>
@@ -266,9 +289,10 @@ export function HomeWorkspace({
                 {items.map((item) => (
                   <Pressable
                     key={item.id}
+                    nativeID={`home-activity-${item.id}`}
                     accessibilityRole="button"
                     accessibilityLabel={`${item.planned ? "Planned" : "Posted"} ${item.kind}, ${item.title}, ${item.amount}, ${item.subtitle}, ${dateLabel(item.date)}`}
-                    onPress={() => onOpenHistory(item.accountId)}
+                    onPress={() => onOpenHistory(item.accountId, item.id)}
                     style={styles.timelineItem}
                   >
                     <View style={styles.timelineMark}>
@@ -292,6 +316,13 @@ export function HomeWorkspace({
       </View>
 
       <View style={[styles.summary, wide && styles.overviewItem, compact && styles.summaryCompact]}>
+        <View accessibilityRole="group" accessibilityLabel="Spending period" style={styles.periods}>
+          {periodOptions.map((option) => (
+            <Pressable key={option.key} accessibilityRole="button" aria-pressed={period === option.key} onPress={() => setPeriod(option.key)} style={[styles.periodButton, period === option.key && styles.periodSelected]}>
+              <Text style={[styles.periodText, period === option.key && styles.periodTextSelected]}>{option.label}</Text>
+            </Pressable>
+          ))}
+        </View>
         <Text style={styles.summaryLabel}>{period === "weekly" ? "Spending this week" : `Spending this ${period === "daily" ? "day" : "month"}`}</Text>
         <Text accessibilityLabel={`${formattedMoney(expenseMinor, currency, decimalPlaces)} ${currency}`} style={[styles.summaryAmount, compact && styles.summaryAmountCompact]}>
           {formattedMoney(expenseMinor, currency, decimalPlaces)}
@@ -307,13 +338,6 @@ export function HomeWorkspace({
       <View style={styles.section}>
         <View style={styles.sectionHeading}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Spending details</Text>
-          <View accessibilityRole="group" accessibilityLabel="Spending period" style={styles.periods}>
-            {periodOptions.map((option) => (
-              <Pressable key={option.key} accessibilityRole="button" aria-pressed={period === option.key} onPress={() => setPeriod(option.key)} style={[styles.periodButton, period === option.key && styles.periodSelected]}>
-                <Text style={[styles.periodText, period === option.key && styles.periodTextSelected]}>{option.label}</Text>
-              </Pressable>
-            ))}
-          </View>
         </View>
         {availableCurrencies.length > 1 ? (
           <View accessibilityRole="group" accessibilityLabel="Currency" style={styles.currencies}>
@@ -424,6 +448,7 @@ const styles = StyleSheet.create({
   timeline: { gap: 18 },
   timelineDay: { gap: 4 },
   dateHeading: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19, fontWeight: "700", paddingTop: 6 },
+  saveAnnouncement: { color: "var(--kuwi-success-fg)", fontSize: 14, lineHeight: 20, fontWeight: "700" },
   timelineItem: { flexDirection: "row", gap: 12, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
   timelineMark: { alignItems: "center", width: 14, paddingTop: 5 },
   timelineDot: { width: 10, height: 10, borderRadius: 5 },

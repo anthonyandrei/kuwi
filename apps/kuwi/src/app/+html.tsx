@@ -92,6 +92,20 @@ export default function Html({ children }: PropsWithChildren) {
           @media (prefers-color-scheme: dark) { :focus-visible { outline-color: #9fe870; } }
           #main-navigation-pill { backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
           @media (prefers-reduced-transparency: reduce) { #main-navigation-pill { background: var(--kuwi-surface); } }
+          #quick-entry-app-frame { height: 100vh; height: 100dvh; overflow: hidden; }
+          /* RN Web transforms ScrollView, which would otherwise trap the fixed Save action. */
+          #quick-entry-app-frame > #main-scroll { margin-bottom: calc(70px + env(safe-area-inset-bottom, 0px)); transform: none !important; }
+          #quick-entry-save {
+            position: fixed;
+            z-index: 10;
+            left: max(20px, env(safe-area-inset-left, 0px));
+            right: max(20px, env(safe-area-inset-right, 0px));
+            bottom: max(16px, env(safe-area-inset-bottom, 0px));
+            max-width: 440px;
+            margin-left: auto;
+            margin-right: auto;
+            box-shadow: 0 8px 22px color-mix(in srgb, var(--kuwi-ink) 20%, transparent);
+          }
           [aria-invalid="true"] { border-color: var(--kuwi-error-fg) !important; }
           [role="button"], [role="radio"], [role="checkbox"] {
             cursor: pointer;

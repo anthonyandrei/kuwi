@@ -53,7 +53,7 @@ function NavigationIcon({
   name: "home" | "wallet" | "budgets" | "add";
   selected?: boolean;
 }) {
-  const stroke = selected ? accentText : "var(--kuwi-secondary-text)";
+  const stroke = name === "add" ? "var(--kuwi-accent-on)" : selected ? accentText : "var(--kuwi-secondary-text)";
   const paths = {
     home: "M3 10 12 3l9 7M5.5 9v11h13V9M9.5 20v-7h5v7",
     wallet: "M4 7a2 2 0 0 1 2-2h14v14H6a2 2 0 0 1-2-2zM4 8h16",
@@ -174,6 +174,7 @@ export default function Home() {
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const [transactionLedger, setTransactionLedger] = useState<TransactionLedger | null>(null);
   const [homeDashboard, setHomeDashboard] = useState<HomeDashboard | null>(null);
+  const [savedActivity, setSavedActivity] = useState<{ id: string; message: string } | null>(null);
   const [quickEntry, setQuickEntry] = useState(false);
   const quickEntryReturnView = useRef<{ view: string; accountId?: string }>({ view: "home" });
   const [transactionMode, setTransactionMode] = useState<"expense" | "income" | "history" | null>(null);
@@ -527,9 +528,10 @@ export default function Home() {
   /** Load one account ledger before opening a Home shortcut or timeline entry.
    * @param account - Saved account whose ledger will be opened.
    * @param mode - Expense, income, or history workspace to open.
+   * @param transactionId - Optional history row to focus after it opens.
    * @returns Resolves after opening the workspace or displaying a storage error.
    */
-  async function openAccountWorkspace(account: Account, mode: "expense" | "income" | "history") {
+  async function openAccountWorkspace(account: Account, mode: "expense" | "income" | "history", transactionId?: string) {
     setError("");
     setQuickEntry(false);
     setSelectedAccount(account);
@@ -537,7 +539,7 @@ export default function Home() {
       const ledger = await database<TransactionLedger>("ledger", { accountId: account.id });
       setTransactionLedger(ledger);
       setTransactionMode(mode);
-      pushView(mode, account.id, mode);
+      pushView(mode, account.id, mode, transactionId);
     } catch (failure) {
       setError((failure as Error).message);
     }
@@ -546,6 +548,7 @@ export default function Home() {
    * @returns Resolves after opening the budget view or displaying a storage error.
    */
   async function openBudgetWorkspace() {
+    setSavedActivity(null);
     setError("");
     try {
       const budgets = await database<BudgetState>("budgetState");
@@ -719,19 +722,22 @@ export default function Home() {
    * @param view - Destination main workspace.
    */
   function navigateMain(view: "home" | "accounts") {
+    if (view !== "home") setSavedActivity(null);
     if (routeView !== view) pushView(view);
   }
   /** Open history for a saved account, returning to Wallet if its ID is stale.
    * @param accountId - Account ID from a Home activity row.
+   * @param transactionId - Activity row to focus in history.
    */
-  function openHistory(accountId: string) {
+  function openHistory(accountId: string, transactionId?: string) {
     const account = saved?.accounts.find((item) => item.id === accountId);
     if (!account) {
       setError("That account is no longer available. Choose another account.");
       replaceView("accounts");
       return;
     }
-    void openAccountWorkspace(account, "history");
+    setSavedActivity(null);
+    void openAccountWorkspace(account, "history", transactionId);
   }
   async function openQuickEntry() {
     const account = saved?.accounts[0];
@@ -740,6 +746,7 @@ export default function Home() {
       return;
     }
     quickEntryReturnView.current = { view: routeView, accountId: selectedAccount?.id };
+    setSavedActivity(null);
     setError("");
     try {
       const ledger = await database<TransactionLedger>("ledger", { accountId: account.id });
@@ -753,10 +760,11 @@ export default function Home() {
     }
   }
   return (
-    <View style={s.appFrame}>
+    <View nativeID={quickEntry ? "quick-entry-app-frame" : undefined} style={s.appFrame}>
       <ScrollView
+        nativeID="main-scroll"
         style={s.scroll}
-        contentContainerStyle={[s.page, mainWorkspace && s.pageWithFloatingAction]}
+        contentContainerStyle={s.page}
         keyboardShouldPersistTaps="handled"
       >
         <View style={[s.shell, screenWidth >= 768 && s.shellWide]}>
@@ -898,6 +906,7 @@ export default function Home() {
                     accounts: next.accounts,
                   } : current);
                 }}
+                onSaved={(id, message) => setSavedActivity({ id, message })}
               />
             ) : backupCandidate && routeView === "backup-review" ? (
               <View style={s.form}>
@@ -1077,6 +1086,7 @@ export default function Home() {
               <HomeWorkspace
                 dashboard={homeDashboard}
                 onOpenHistory={openHistory}
+                savedActivity={savedActivity}
                 onAddTransaction={() => void openQuickEntry()}
                 onOpenWallet={() => navigateMain("accounts")}
               />
@@ -1256,7 +1266,7 @@ export default function Home() {
         </View>
       </ScrollView>
       {saved && mainWorkspace && phase === "ready" && !accountForm && !transactionMode && !transferOpen ? (
-        <View accessibilityRole="navigation" accessibilityLabel="Main navigation" style={s.bottomNav}>
+        <View accessibilityRole="navigation" accessibilityLabel="Main navigation" style={[s.bottomNav, routeView === "home" && s.bottomNavHome]}>
           {routeView === "accounts" || routeView === "account" ? <KoalaPeek pose="wallet-peek" testID="wallet-koala-peek" /> : null}
           {budgetsSelected ? <KoalaPeek pose="budget-peek" testID="budgets-koala-peek" /> : null}
           <View nativeID="main-navigation-pill" style={s.navPill}>
@@ -1306,7 +1316,6 @@ const s = StyleSheet.create({
   keys: { flexDirection: "row", flexWrap: "wrap" },
   key: { width: "33.33%", padding: 16, alignItems: "center" },
   page: { flexGrow: 1, backgroundColor: pageBackground, paddingHorizontal: 24, paddingTop: "max(24px, env(safe-area-inset-top))", paddingBottom: 24, paddingLeft: "max(20px, env(safe-area-inset-left))", paddingRight: "max(20px, env(safe-area-inset-right))" },
-  pageWithFloatingAction: { paddingBottom: 160 },
   shell: {
     width: "100%",
     maxWidth: 480,
@@ -1379,7 +1388,8 @@ const s = StyleSheet.create({
   currencyOption: { minWidth: 54, minHeight: 44, alignItems: "center", justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 11, borderWidth: 1, borderColor: "var(--kuwi-input-border)", backgroundColor: "var(--kuwi-surface)" },
   lockedInput: { opacity: 0.65, backgroundColor: "var(--kuwi-selected)" },
   balance: { fontSize: 36, fontWeight: "600", color: ink },
-  bottomNav: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", justifyContent: "center", alignItems: "flex-end", gap: 9, paddingTop: 50, paddingBottom: "max(12px, env(safe-area-inset-bottom))", paddingLeft: "max(12px, env(safe-area-inset-left))", paddingRight: "max(12px, env(safe-area-inset-right))" },
+  bottomNav: { width: "100%", flexShrink: 0, flexDirection: "row", justifyContent: "center", alignItems: "flex-end", gap: 9, paddingTop: 50, paddingBottom: "max(12px, env(safe-area-inset-bottom))", paddingLeft: "max(12px, env(safe-area-inset-left))", paddingRight: "max(12px, env(safe-area-inset-right))" },
+  bottomNavHome: { paddingTop: 12 },
   navPill: { flex: 1, maxWidth: 360, flexDirection: "row", alignItems: "center", gap: 2, padding: 5, borderRadius: 999, borderWidth: 1, borderColor: "var(--kuwi-border)", backgroundColor: "color-mix(in srgb, var(--kuwi-surface) 82%, transparent)", shadowColor: "#000000", shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   navItem: { flex: 1, minWidth: 0, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 1, borderRadius: 999 },
   navItemSelected: { backgroundColor: "var(--kuwi-selected)" },

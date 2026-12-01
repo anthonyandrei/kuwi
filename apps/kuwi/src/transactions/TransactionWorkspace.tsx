@@ -50,6 +50,7 @@ function formatMoney(minor: number, currency: string, digits: number): string {
  * @param ledger - Selected account, all account balances, canonical categories, transactions, and transfers.
  * @param onBack - Return to the selected account screen.
  * @param onLedgerChange - Publish the refreshed ledger after a successful mutation.
+ * @param onSaved - Report the saved Home activity row after a quick entry.
  * @param activeRoute - Current URL view used to reopen transaction editing after browser navigation.
  * @param activeTransactionId - Transaction selected by a `transaction-edit` URL.
  * @param onNavigate - Push an edit or history location while retaining the selected account.
@@ -61,6 +62,7 @@ export function TransactionWorkspace({
   quickEntry = false,
   onBack,
   onLedgerChange,
+  onSaved,
   onAccountChange,
   onModeChange,
   activeRoute,
@@ -72,6 +74,7 @@ export function TransactionWorkspace({
   quickEntry?: boolean;
   onBack: () => void;
   onLedgerChange: (next: TransactionLedger) => void;
+  onSaved?: (activityId: string, message: string) => void;
   onAccountChange?: (accountId: string) => void;
   onModeChange?: (mode: "expense" | "income", accountId: string) => void;
   activeRoute?: string;
@@ -122,6 +125,15 @@ export function TransactionWorkspace({
     });
     return () => cancelAnimationFrame(frame);
   }, [activeRoute, activeTransactionId, editing, ledger.transactions]);
+
+  useEffect(() => {
+    if (activeRoute !== "history" || !activeTransactionId) return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(`history-entry-${activeTransactionId}`)
+        ?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeRoute, activeTransactionId, ledger.transactions]);
 
   /** Keep one mutation ID and initial planned intent until its logical action succeeds.
    * @param key - Serialized action type and create mode or transaction identity.
@@ -214,6 +226,19 @@ export function TransactionWorkspace({
           ? await saveIncome({ operationId, ...request, planned })
           : await saveExpense({ operationId, ...request, categoryId: categoryId || "other", planned });
         onLedgerChange(result.ledger);
+        const matchingTransaction = (transaction: TransactionRecord) =>
+          transaction.kind === activeMode &&
+          transaction.account_id === activeAccount.id &&
+          transaction.amount_minor === amountMinor &&
+          transaction.date === date &&
+          (transaction.note ?? "") === (note.trim() || "");
+        const previousIds = new Set(ledger.transactions.map(({ kind, id }) => `${kind}:${id}`));
+        const savedTransaction = result.ledger.transactions.find(
+          (transaction) => matchingTransaction(transaction) && !previousIds.has(`${transaction.kind}:${transaction.id}`),
+        ) ?? result.ledger.transactions.find(matchingTransaction);
+        if (quickEntry && savedTransaction) {
+          onSaved?.(`${savedTransaction.kind}:${savedTransaction.id}`, `${isIncome ? "Income" : "Expense"} saved`);
+        }
         operationAttempt.current = null;
         setStatus("");
       }
@@ -399,7 +424,7 @@ export function TransactionWorkspace({
                   account.decimal_places,
                 );
                 return (
-                  <View key={`${transaction.kind}:${transaction.id}`} style={styles.entry}>
+                  <View key={`${transaction.kind}:${transaction.id}`} nativeID={`history-entry-${transaction.kind}:${transaction.id}`} style={styles.entry}>
                   <View style={styles.entryMain}>
                     <View style={styles.entryCopy}>
                       <Text style={styles.entryTitle}>
@@ -462,7 +487,7 @@ export function TransactionWorkspace({
                 </View>
               );
             })() : (
-              <View key={`transfer:${item.transfer.id}`} style={styles.entry}>
+              <View key={`transfer:${item.transfer.id}`} nativeID={`history-entry-transfer:${item.transfer.id}`} style={styles.entry}>
                 <View style={styles.entryMain}>
                   <View style={styles.entryCopy}>
                     <Text style={styles.entryTitle}>
@@ -565,18 +590,49 @@ export function TransactionWorkspace({
   const entryAccounts = ledger.accounts.filter((candidate) =>
     !isIncome || ["debit", "credit"].includes(candidate.type),
   );
+  const selectedCategory = categories.find((category) => category.id === categoryId)?.label
+    ?? (isIncome ? "No category" : "Other");
+
+  function cancelEntry() {
+    transactionDrafts.delete(draftKey);
+    setAmount("");
+    setNote("");
+    setDate(getLocalDate());
+    setCategoryId(activeMode === "expense" ? "other" : "");
+    setError("");
+    setFieldError(null);
+    setStatus("");
+    if (editing) onNavigate?.("history", account.id);
+    else onBack();
+  }
+
+  const saveButton = (
+    <Pressable
+      accessibilityRole="button"
+      disabled={saving || (quickEntry && isIncome && entryAccounts.length === 0)}
+      nativeID={quickEntry ? "quick-entry-save" : undefined}
+      onPress={() => void submitTransaction()}
+      style={[styles.saveButton, saving && styles.disabled]}
+    >
+      <Text style={styles.saveText}>
+        {saving ? "Saving…" : editing ? "Save changes" : isIncome ? "Save income" : "Save expense"}
+      </Text>
+    </Pressable>
+  );
 
   return (
-    <View style={styles.content}>
-      <Pressable accessibilityRole="button" onPress={() => editing ? onNavigate?.("history", account.id) : onBack()} style={styles.back}>
+    <View style={[styles.content, quickEntry && styles.quickEntryContent]}>
+      <Pressable accessibilityRole="button" disabled={saving} onPress={cancelEntry} style={styles.back}>
           <Text style={styles.backText}>{editing ? "Back to transaction history" : quickEntry ? "Cancel" : "Back to account"}</Text>
       </Pressable>
       <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>{editing ? `Edit ${isIncome ? "income" : "expense"}` : quickEntry ? "Add transaction" : isIncome ? "Add income" : "Add an expense"}</Text>
-      <Text style={styles.copy}>
-        {editing ? "Correct the saved transaction details." : quickEntry ? "Record money in or out of one of your accounts." : isIncome
-          ? `Record income for ${account.name}.`
-          : `Record money spent from ${account.name}.`}
-      </Text>
+      {!quickEntry ? (
+        <Text style={styles.copy}>
+          {editing ? "Correct the saved transaction details." : isIncome
+            ? `Record income for ${account.name}.`
+            : `Record money spent from ${account.name}.`}
+        </Text>
+      ) : null}
       {quickEntry ? (
         <>
           <View style={styles.entryModes}>
@@ -620,41 +676,14 @@ export function TransactionWorkspace({
               <Text style={[styles.entryModeText, isIncome && styles.entryModeTextSelected]}>Money in</Text>
             </Pressable>
           </View>
-          <Text style={styles.label}>Account and currency</Text>
-          <View style={styles.categories}>
-            {entryAccounts.map((candidate) => (
-              <Pressable
-                key={candidate.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: candidate.id === activeAccount.id }}
-                aria-pressed={candidate.id === activeAccount.id}
-                accessibilityLabel={`${candidate.name} · ${candidate.currency_code}`}
-                onPress={() => {
-                  setAccountId(candidate.id);
-                  onAccountChange?.(candidate.id);
-                }}
-                style={[styles.category, candidate.id === activeAccount.id && styles.categorySelected]}
-              >
-                <View style={styles.accountChoice}>
-                  <AccountMark name={candidate.name} type={candidate.type} />
-                  <Text style={[styles.categoryText, candidate.id === activeAccount.id && styles.categoryTextSelected]}>
-                    {candidate.name} · {candidate.currency_code}{candidate.id === activeAccount.id ? "  ✓" : ""}
-                  </Text>
-                </View>
-              </Pressable>
-            ))}
-          </View>
-          {isIncome && entryAccounts.length === 0 ? (
-            <Text accessibilityRole="alert" style={styles.error}>Add a debit or credit account in Wallet to record money in.</Text>
-          ) : null}
         </>
       ) : null}
-      <View style={styles.balanceSummary}>
+      {!quickEntry ? <View style={styles.balanceSummary}>
         <Text style={styles.label}>Current balance</Text>
         <Text style={styles.balance}>
           {formatMoney(activeAccount.balance_minor, currency, activeAccount.decimal_places)}
         </Text>
-      </View>
+      </View> : null}
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {error}
@@ -684,7 +713,7 @@ export function TransactionWorkspace({
           </View>
         </>
       ) : null}
-      <Text style={styles.label}>Amount ({currency})</Text>
+      <Text style={[styles.label, quickEntry && styles.quickAmountLabel]}>Amount ({currency})</Text>
       <TextInput
         accessibilityLabel={editing ? "Transaction amount" : isIncome ? "Income amount" : "Expense amount"}
         accessibilityHint={fieldError?.field === "amount" ? fieldError.message : undefined}
@@ -692,9 +721,48 @@ export function TransactionWorkspace({
         onChangeText={(value) => { setAmount(value); if (fieldError?.field === "amount") setFieldError(null); }}
         keyboardType="decimal-pad"
         placeholder="0"
-        style={styles.input}
+        style={[styles.input, quickEntry && styles.quickAmountInput]}
       />
       {fieldError?.field === "amount" ? <Text accessibilityRole="alert" style={styles.error}>{fieldError.message}</Text> : null}
+      {quickEntry ? (
+        <View testID="quick-entry-defaults" accessibilityRole="group" accessibilityLabel="Entry defaults" style={styles.quickSummary}>
+          <Text style={styles.quickSummaryTitle}>{activeAccount.name} · {currency}</Text>
+          <Text style={styles.quickSummaryText}>{date === today ? "Today" : date} · {selectedCategory}</Text>
+          <Text style={styles.quickSummaryText}>Balance {formatMoney(activeAccount.balance_minor, currency, activeAccount.decimal_places)}</Text>
+        </View>
+      ) : null}
+      {quickEntry ? saveButton : null}
+      {quickEntry ? (
+        <>
+          <Text style={styles.label}>Wallet</Text>
+          <View style={styles.categories}>
+            {entryAccounts.map((candidate) => (
+              <Pressable
+                key={candidate.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: candidate.id === activeAccount.id }}
+                aria-pressed={candidate.id === activeAccount.id}
+                accessibilityLabel={`${candidate.name} · ${candidate.currency_code}`}
+                onPress={() => {
+                  setAccountId(candidate.id);
+                  onAccountChange?.(candidate.id);
+                }}
+                style={[styles.category, candidate.id === activeAccount.id && styles.categorySelected]}
+              >
+                <View style={styles.accountChoice}>
+                  <AccountMark name={candidate.name} type={candidate.type} />
+                  <Text style={[styles.categoryText, candidate.id === activeAccount.id && styles.categoryTextSelected]}>
+                    {candidate.name} · {candidate.currency_code}{candidate.id === activeAccount.id ? "  ✓" : ""}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+          {isIncome && entryAccounts.length === 0 ? (
+            <Text accessibilityRole="alert" style={styles.error}>Add a debit or credit account in Wallet to record money in.</Text>
+          ) : null}
+        </>
+      ) : null}
       <Text style={styles.label}>{isIncome ? "Category (optional)" : "Category"}</Text>
       <View style={styles.categories}>
         {categories.map((category) => (
@@ -753,26 +821,8 @@ export function TransactionWorkspace({
         placeholder="What was it for?"
         style={styles.input}
       />
-      <Pressable
-        accessibilityRole="button"
-        disabled={saving || (quickEntry && isIncome && entryAccounts.length === 0)}
-        onPress={() => void submitTransaction()}
-        style={[styles.saveButton, saving && styles.disabled]}
-      >
-        <Text style={styles.saveText}>
-          {saving ? "Saving…" : editing ? "Save changes" : isIncome ? "Save income" : "Save expense"}
-        </Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" disabled={saving} onPress={() => {
-        transactionDrafts.delete(draftKey);
-        setAmount("");
-        setNote("");
-        setDate(getLocalDate());
-        setCategoryId(activeMode === "expense" ? "other" : "");
-        setError("");
-        if (editing) onNavigate?.("history", account.id);
-        else onBack();
-      }} style={styles.back}>
+      {!quickEntry ? saveButton : null}
+      <Pressable accessibilityRole="button" disabled={saving} onPress={cancelEntry} style={styles.back}>
         <Text style={styles.backText}>Cancel</Text>
       </Pressable>
       <Text style={styles.hint}>
@@ -786,6 +836,7 @@ export function TransactionWorkspace({
 
 const styles = StyleSheet.create({
   content: { gap: 16 },
+  quickEntryContent: { paddingBottom: 100 },
   entryModes: { flexDirection: "row", gap: 10 },
   entryMode: { flex: 1, alignItems: "center", minHeight: 48, justifyContent: "center", borderWidth: 1, borderColor: "var(--kuwi-input-border)", borderRadius: 14, backgroundColor: "var(--kuwi-surface)" },
   entryModeSelected: { borderWidth: 2, borderColor: sage, backgroundColor: "var(--kuwi-selected)" },
@@ -798,6 +849,7 @@ const styles = StyleSheet.create({
   emptyState: { alignItems: "center", gap: 10, paddingVertical: 12 },
   emptyTitle: { color: ink, fontSize: 18, lineHeight: 24, fontWeight: "700" },
   label: { color: ink, fontSize: 15, fontWeight: "700" },
+  quickAmountLabel: { fontSize: 16 },
   input: {
     minHeight: 54,
     paddingHorizontal: 16,
@@ -808,6 +860,10 @@ const styles = StyleSheet.create({
     color: ink,
     backgroundColor: "var(--kuwi-surface)",
   },
+  quickAmountInput: { minHeight: 72, fontSize: 30, fontWeight: "700" },
+  quickSummary: { gap: 4, paddingVertical: 8 },
+  quickSummaryTitle: { color: ink, fontSize: 15, fontWeight: "700" },
+  quickSummaryText: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 18 },
   categories: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   accountChoice: { flexDirection: "row", alignItems: "center", gap: 6 },
   category: {

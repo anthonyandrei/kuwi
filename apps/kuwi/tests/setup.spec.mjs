@@ -1617,6 +1617,31 @@ test("Home shows net worth and recent activity with quick entry on a narrow scre
   await expect(page.getByRole("button", { name: /Posted expense, Market lunch/ })).toBeVisible();
   await page.emulateMedia({ colorScheme: "dark" });
   await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(24, 34, 24)");
+  await expect(addButton.locator("svg path")).toHaveCSS("stroke", "rgb(22, 51, 0)");
+});
+
+test("Empty Home spending controls remain reachable above navigation in both themes", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fundedSetup(page);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  const periods = page.getByRole("group", { name: "Spending period" });
+
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+    for (const label of ["Day", "Week", "Month"]) {
+      const control = periods.getByRole("button", { name: label, exact: true });
+      const box = await control.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box.y + box.height).toBeLessThan(844);
+      const receivesTap = await control.evaluate((element, { x, y }) => {
+        const hit = document.elementFromPoint(x, y);
+        return Boolean(hit && (hit === element || element.contains(hit)));
+      }, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+      expect(receivesTap).toBe(true);
+      await control.click();
+      await expect(control).toHaveAttribute("aria-pressed", "true");
+    }
+  }
 });
 
 test("Wallet quick entry records money out and eligible money in for the selected wallet", async ({ page }) => {
@@ -1635,8 +1660,22 @@ test("Wallet quick entry records money out and eligible money in for the selecte
   const moneyOut = page.getByRole("button", { name: "Money out", exact: true });
   const moneyIn = page.getByRole("button", { name: "Money in", exact: true });
   await expect(moneyOut).toHaveAttribute("aria-pressed", "true");
+  const amountField = page.getByLabel("Expense amount", { exact: true });
+  const saveExpense = page.getByRole("button", { name: "Save expense", exact: true });
+  await expect(amountField).toBeVisible();
+  await expect(saveExpense).toBeVisible();
+  const amountBox = await amountField.boundingBox();
+  const saveBox = await saveExpense.boundingBox();
+  expect(amountBox.y + amountBox.height).toBeLessThan(844);
+  expect(saveBox.y).toBeGreaterThan(650);
+  expect(saveBox.y + saveBox.height).toBeLessThan(844);
+  const defaults = page.getByTestId("quick-entry-defaults");
+  await expect(defaults).toContainText("Cash · PHP");
+  await expect(defaults).toContainText("Today");
+  await expect(defaults).toContainText("Other");
   await expect(page.getByRole("button", { name: "Cash · PHP", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Reserve · PHP", exact: true }).click();
+  await expect(defaults).toContainText("Reserve · PHP");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Add transaction", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reserve · PHP", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -1663,6 +1702,48 @@ test("Wallet quick entry records money out and eligible money in for the selecte
   await page.getByRole("button", { name: "Back to account", exact: true }).click();
   await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
+});
+
+test("Quick entry Cancel discards the draft from either control", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fundedSetup(page);
+  const addButton = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Add transaction", exact: true });
+  await addButton.click();
+  const amountField = page.getByLabel("Expense amount", { exact: true });
+  await amountField.fill("19.50");
+  await page.getByRole("button", { name: "Cancel", exact: true }).first().click();
+
+  await addButton.click();
+  await expect(amountField).toHaveValue("");
+  await amountField.fill("19.50");
+  await page.getByRole("button", { name: "Cancel", exact: true }).last().click();
+
+  await addButton.click();
+  await expect(amountField).toHaveValue("");
+});
+
+test("Quick entry confirms the save on Home and opens the selected row in history", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fundedSetup(page);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.mouse.wheel(0, 1400);
+  const addButton = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Add transaction", exact: true });
+  await addButton.click();
+  await page.getByLabel("Expense amount", { exact: true }).fill("28.00");
+  await page.getByLabel("Expense note", { exact: true }).fill("Coffee");
+  await page.getByRole("button", { name: "Save expense", exact: true }).click();
+
+  await expect(page.getByRole("status").filter({ hasText: "Expense saved" })).toBeVisible();
+  const savedRow = page.getByRole("button", { name: /Posted expense, Coffee/ });
+  await expect(savedRow).toBeInViewport();
+  const activityDomId = await savedRow.getAttribute("id");
+  expect(activityDomId).toMatch(/^home-activity-expense:/);
+  const transactionId = activityDomId.replace("home-activity-", "");
+
+  await savedRow.click();
+  await expect(page.getByRole("heading", { name: "Transaction history", exact: true })).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("transactionId")).toBe(transactionId);
+  await expect(page.locator(`[id="history-entry-${transactionId}"]`)).toBeInViewport();
 });
 
 test("Wallet shows net worth by currency and masks every total with balances", async ({ page }) => {
