@@ -131,7 +131,7 @@ test("workspace URLs follow browser history and keep an unfinished entry draft",
     await expect(page).toHaveURL(/view=data-management/);
     await expect(page.getByRole("heading", { name: "Data management" })).toBeVisible();
     await page.goto("/?view=account&accountId=missing-account");
-    await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
     await expect(page).toHaveURL(/view=accounts/);
   } finally {
     await context.close();
@@ -166,7 +166,7 @@ test("system appearance changes live and narrow account rows stay within the vie
     };
     const colors = async () => page.evaluate(() => {
       const heading = document.querySelector('[role="heading"]');
-      const action = [...document.querySelectorAll('[role="button"]')].find((item) => item.textContent?.includes("Add account"));
+      const action = [...document.querySelectorAll('[role="button"]')].find((item) => item.textContent?.includes("Add wallet"));
       const actionText = action?.querySelector('[dir="auto"]');
       return {
         page: getComputedStyle(document.body).backgroundColor,
@@ -177,16 +177,16 @@ test("system appearance changes live and narrow account rows stay within the vie
     });
 
     let palette = await colors();
-    expect(palette.page).toBe("rgb(36, 29, 26)");
+    expect(palette.page).toBe("rgb(24, 34, 24)");
     expect(measureContrast(palette.heading, palette.page)).toBeGreaterThanOrEqual(4.5);
     expect(measureContrast(palette.actionText, palette.action)).toBeGreaterThanOrEqual(4.5);
 
     await page.emulateMedia({ colorScheme: "light" });
-    await expect.poll(async () => (await colors()).page).toBe("rgb(249, 245, 236)");
+    await expect.poll(async () => (await colors()).page).toBe("rgb(245, 247, 240)");
     await page.emulateMedia({ colorScheme: "dark" });
-    await expect.poll(async () => (await colors()).page).toBe("rgb(36, 29, 26)");
+    await expect.poll(async () => (await colors()).page).toBe("rgb(24, 34, 24)");
 
-    const addAccount = page.getByRole("button", { name: "Add account", exact: true });
+    const addAccount = page.getByRole("button", { name: "Add wallet", exact: true });
     await addAccount.hover();
     await expect.poll(() => addAccount.evaluate((element) => getComputedStyle(element).filter))
       .toBe("brightness(0.94)");
@@ -238,7 +238,7 @@ test("selecting a backup reviews it before local data can be replaced", async ({
     const backup = await (await import("node:fs/promises")).readFile(await download.path());
     await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
 
-    await page.getByRole("button", { name: "Add account", exact: true }).click();
+    await page.getByRole("button", { name: "Add wallet", exact: true }).click();
     await page.getByLabel("Account name", { exact: true }).fill("Reserve");
     await page.getByRole("button", { name: "Save account", exact: true }).click();
     await expect(page.getByText("Reserve", { exact: true })).toBeVisible();
@@ -374,7 +374,7 @@ test("backup round trip rejects bad files and reopens offline with the restored 
     await expect(page.getByText("₱1,012.00", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Back to account", exact: true }).click();
     await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
-    await page.getByRole("button", { name: "Add account", exact: true }).click();
+    await page.getByRole("button", { name: "Add wallet", exact: true }).click();
     await page.getByLabel("Account name", { exact: true }).fill("Reserve");
     await page.getByRole("button", { name: "Save account", exact: true }).click();
     await expect(page.getByText("Reserve", { exact: true })).toBeVisible();
@@ -818,7 +818,7 @@ test("restore rejects invalid cross-currency amounts and missing transfer receip
   try {
     const page = await context.newPage();
     await finishSetup(page);
-    await page.getByRole("button", { name: "Add account", exact: true }).click();
+    await page.getByRole("button", { name: "Add wallet", exact: true }).click();
     await page.getByLabel("Account name", { exact: true }).fill("Dollar wallet");
     await page.getByRole("button", { name: "USD US Dollar", exact: true }).click();
     await page.getByRole("button", { name: "Save account", exact: true }).click();

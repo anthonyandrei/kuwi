@@ -1,4 +1,4 @@
-> Historical specification. The current brand commitment keeps the app UI mascot-free and reserves the original koala for the PWA home-screen icon. See [PRODUCT.md](../../PRODUCT.md#brand-commitments).
+> Historical specification for the superseded design direction. Issue #18 and the current [PRODUCT.md](../../PRODUCT.md#brand-commitments) record the implemented Home, Wallet, and Budgets interface.
 
 ## Problem Statement
 

@@ -3,10 +3,11 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-na
 import Svg, { Circle, Path } from "react-native-svg";
 import type { DashboardTransaction, DashboardTransfer, HomeDashboard } from "../storage/client";
 import { dateLabel, homePeriod, localCalendarDate, type HomePeriod } from "./periods";
+import { KoalaMascot } from "./KoalaMascot";
 
 const ink = "var(--kuwi-ink)";
 const card = "var(--kuwi-surface)";
-const palette = ["#843e28", "#92704e", "#536e73", "#796184", "#61764d", "#a45f49"];
+const palette = ["var(--kuwi-chart-1)", "var(--kuwi-chart-2)", "var(--kuwi-chart-3)", "var(--kuwi-chart-4)", "var(--kuwi-chart-5)", "var(--kuwi-chart-6)"];
 const periodOptions: { key: HomePeriod; label: string }[] = [
   { key: "daily", label: "Day" },
   { key: "weekly", label: "Week" },
@@ -127,7 +128,7 @@ function timelineItems(
     .slice(0, 12);
 }
 
-/** Show current-week spending first, with activity and analysis below it.
+/** Show balances and recent activity before period spending analysis.
  * @param dashboard - Canonical profile, accounts, categories, and finance records.
  * @param onOpenHistory - Opens the referenced account's transaction history.
  * @param onAddTransaction - Opens the existing transaction choices.
@@ -155,6 +156,13 @@ export function HomeWorkspace({
       : dashboard.accounts[0]?.currency_code ?? dashboard.preferred_currency;
   });
   const availableCurrencies = [...new Set(dashboard.accounts.map((account) => account.currency_code))];
+  const netWorthByCurrency = new Map<string, { have: number; owe: number }>();
+  for (const account of dashboard.accounts) {
+    const total = netWorthByCurrency.get(account.currency_code) ?? { have: 0, owe: 0 };
+    if (account.type === "credit") total.owe += account.balance_minor;
+    else total.have += account.balance_minor;
+    netWorthByCurrency.set(account.currency_code, total);
+  }
   const selectedAccount = dashboard.accounts.find((account) => account.currency_code === currency) ?? dashboard.accounts[0];
   const decimalPlaces = selectedAccount?.decimal_places ?? (currency === "JPY" ? 0 : 2);
   const range = homePeriod(period, localCalendarDate(), dashboard.monthly_cycle_start_day);
@@ -188,7 +196,7 @@ export function HomeWorkspace({
       <View style={styles.header}>
         <View style={styles.headerCopy}>
           <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>Home</Text>
-          <Text style={styles.note}>Welcome, {dashboard.preferred_name}.</Text>
+          <Text style={styles.note}>Welcome back, {dashboard.preferred_name}.</Text>
         </View>
         {wide ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Add transaction" onPress={onAddTransaction} style={styles.headerAction}>
@@ -197,18 +205,36 @@ export function HomeWorkspace({
         ) : null}
       </View>
 
-      <View style={[styles.overview, wide && styles.overviewWide]}>
-      <View style={[styles.summary, wide && styles.overviewItem, compact && styles.summaryCompact]}>
-        <Text style={styles.summaryLabel}>{period === "weekly" ? "Spending this week" : `Spending this ${period === "daily" ? "day" : "month"}`}</Text>
-        <Text accessibilityLabel={`${formattedMoney(expenseMinor, currency, decimalPlaces)} ${currency}`} style={[styles.summaryAmount, compact && styles.summaryAmountCompact]}>
-          {formattedMoney(expenseMinor, currency, decimalPlaces)}
-        </Text>
-        <Text testID="home-summary-range" style={styles.summaryDetail}>{rangeText} · {currency}</Text>
-        {dashboard.transactions.some((item) => item.currency_code === currency && item.planned)
-          ? <Text style={styles.summaryNote}>Planned activity is excluded.</Text>
-          : null}
+      <View style={styles.netWorthCard}>
+        <View style={styles.netWorthIntro}>
+          <View style={styles.netWorthCopy}>
+            <Text accessibilityRole="header" style={styles.netWorthTitle}>Net worth</Text>
+            <Text style={styles.netWorthNote}>Across your accounts</Text>
+          </View>
+          <KoalaMascot testID="home-mascot" size={104} />
+        </View>
+        {netWorthByCurrency.size ? (
+          <View style={styles.netWorthTotals}>
+            {[...netWorthByCurrency].map(([code, total]) => (
+              <View key={code} style={styles.netWorthRow}>
+                <View style={styles.netWorthCurrencyCopy}>
+                  <Text style={styles.netWorthCurrency}>{code}</Text>
+                  <Text style={styles.netWorthDetail}>You have {formattedMoney(total.have, code, dashboard.accounts.find((account) => account.currency_code === code)?.decimal_places ?? 2)}</Text>
+                  {total.owe > 0 ? <Text style={styles.netWorthDetail}>You owe {formattedMoney(total.owe, code, dashboard.accounts.find((account) => account.currency_code === code)?.decimal_places ?? 2)}</Text> : null}
+                </View>
+                <Text style={styles.netWorthAmount}>
+                  {formattedMoney(total.have - total.owe, code, dashboard.accounts.find((account) => account.currency_code === code)?.decimal_places ?? 2)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text style={styles.netWorthNote}>Add a wallet to see your balances here.</Text>
+        )}
+        {netWorthByCurrency.size > 1 ? <Text style={styles.netWorthNote}>Each currency is shown separately.</Text> : null}
       </View>
 
+      <View style={[styles.overview, wide && styles.overviewWide]}>
       <View style={[styles.section, wide && styles.overviewItem]}>
         <View style={styles.sectionHeading}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Recent activity</Text>
@@ -263,6 +289,17 @@ export function HomeWorkspace({
             ))}
           </View>
         )}
+      </View>
+
+      <View style={[styles.summary, wide && styles.overviewItem, compact && styles.summaryCompact]}>
+        <Text style={styles.summaryLabel}>{period === "weekly" ? "Spending this week" : `Spending this ${period === "daily" ? "day" : "month"}`}</Text>
+        <Text accessibilityLabel={`${formattedMoney(expenseMinor, currency, decimalPlaces)} ${currency}`} style={[styles.summaryAmount, compact && styles.summaryAmountCompact]}>
+          {formattedMoney(expenseMinor, currency, decimalPlaces)}
+        </Text>
+        <Text testID="home-summary-range" style={styles.summaryDetail}>{rangeText} · {currency}</Text>
+        {dashboard.transactions.some((item) => item.currency_code === currency && item.planned)
+          ? <Text style={styles.summaryNote}>Planned activity is excluded.</Text>
+          : null}
       </View>
 
       </View>
@@ -337,17 +374,28 @@ const styles = StyleSheet.create({
   overviewItem: { flex: 1 },
   header: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 },
   headerCopy: { flex: 1, minWidth: 160, gap: 2 },
-  title: { color: ink, fontFamily: "Figtree", fontSize: 32, lineHeight: 38, fontWeight: "800" },
+  title: { color: ink, fontFamily: "system-ui", fontSize: 32, lineHeight: 38, fontWeight: "800" },
+  netWorthCard: { gap: 10, padding: 18, borderRadius: 26, backgroundColor: "var(--kuwi-summary)" },
+  netWorthIntro: { minHeight: 92, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  netWorthCopy: { flex: 1, gap: 4 },
+  netWorthTitle: { color: ink, fontSize: 22, lineHeight: 28, fontWeight: "800" },
+  netWorthNote: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19 },
+  netWorthTotals: { gap: 10 },
+  netWorthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "var(--kuwi-divider)" },
+  netWorthCurrencyCopy: { flex: 1, gap: 2 },
+  netWorthCurrency: { color: "var(--kuwi-secondary-text)", fontSize: 12, lineHeight: 17, fontWeight: "800", letterSpacing: 0.4 },
+  netWorthAmount: { flexShrink: 1, color: ink, fontSize: 20, lineHeight: 26, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  netWorthDetail: { color: "var(--kuwi-secondary-text)", fontSize: 12, lineHeight: 17 },
   section: { gap: 12 },
   summary: { gap: 8, padding: 24, borderRadius: 26, backgroundColor: "var(--kuwi-summary)" },
   summaryCompact: { padding: 18 },
   summaryLabel: { color: "var(--kuwi-secondary-text)", fontSize: 15, lineHeight: 21, fontWeight: "600" },
-  summaryAmount: { flexShrink: 1, color: ink, fontFamily: "Figtree", fontSize: 42, lineHeight: 48, fontWeight: "900", fontVariant: ["tabular-nums"] },
+  summaryAmount: { flexShrink: 1, color: ink, fontFamily: "system-ui", fontSize: 42, lineHeight: 48, fontWeight: "900", fontVariant: ["tabular-nums"] },
   summaryAmountCompact: { fontSize: 34, lineHeight: 40 },
   summaryDetail: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 20 },
   summaryNote: { color: "var(--kuwi-secondary-text)", fontSize: 12, lineHeight: 18 },
   sectionHeading: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  sectionTitle: { color: ink, fontFamily: "Figtree", fontSize: 20, lineHeight: 26, fontWeight: "800" },
+  sectionTitle: { color: ink, fontFamily: "system-ui", fontSize: 20, lineHeight: 26, fontWeight: "800" },
   note: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 21 },
   periods: { flexDirection: "row", padding: 4, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
   periodButton: { alignItems: "center", minHeight: 44, justifyContent: "center", paddingVertical: 8, paddingHorizontal: 13, borderRadius: 999 },
@@ -379,9 +427,9 @@ const styles = StyleSheet.create({
   timelineItem: { flexDirection: "row", gap: 12, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
   timelineMark: { alignItems: "center", width: 14, paddingTop: 5 },
   timelineDot: { width: 10, height: 10, borderRadius: 5 },
-  incomeDot: { backgroundColor: "#527454" },
-  expenseDot: { backgroundColor: "#843e28" },
-  transferDot: { backgroundColor: "#536e73" },
+  incomeDot: { backgroundColor: "var(--kuwi-success-fg)" },
+  expenseDot: { backgroundColor: "var(--kuwi-accent-text)" },
+  transferDot: { backgroundColor: "var(--kuwi-chart-4)" },
   timelineLine: { flex: 1, width: 2, marginTop: 5, backgroundColor: "var(--kuwi-divider)" },
   timelineCopy: { flex: 1, minWidth: 0, gap: 5 },
   timelineHeading: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 6 },

@@ -115,6 +115,19 @@ test("main navigation stays available on Budgets", async ({ page }) => {
   await budgets.click();
   await expect(page.getByRole("heading", { name: "Budgets", level: 1 })).toBeVisible();
   await expect(navigation).toBeInViewport({ timeout: 2000 });
+  await expect(page.getByTestId("budgets-koala-peek")).toBeVisible();
+  await expect(page.getByTestId("wallet-koala-peek")).toHaveCount(0);
+  const pill = navigation.locator("#main-navigation-pill");
+  const budgetsPeekBox = await page.getByTestId("budgets-koala-peek").boundingBox();
+  const budgetsPillBox = await pill.boundingBox();
+  expect(budgetsPeekBox.y + budgetsPeekBox.height).toBeLessThanOrEqual(budgetsPillBox.y);
+  await navigation.getByRole("button", { name: "Wallet", exact: true }).click();
+  await expect(page.getByTestId("wallet-koala-peek")).toBeVisible();
+  await expect(page.getByTestId("budgets-koala-peek")).toHaveCount(0);
+  const walletPeekBox = await page.getByTestId("wallet-koala-peek").boundingBox();
+  const walletPillBox = await pill.boundingBox();
+  expect(walletPeekBox.y + walletPeekBox.height).toBeLessThanOrEqual(walletPillBox.y);
+  await budgets.click();
   await expect(budgets).toHaveAttribute("aria-current", "page");
   await budgets.click();
   await navigation.getByRole("button", { name: "Home", exact: true }).click();
@@ -254,7 +267,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     await expect(page.getByText("₱980.00 remaining")).toBeVisible();
     await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
 
-    await page.getByRole("button", { name: "Add account", exact: true }).click();
+    await page.getByRole("button", { name: "Add wallet", exact: true }).click();
     await page.getByLabel("Account name", { exact: true }).fill("Reserve");
     await page.getByRole("button", { name: "USD US Dollar", exact: true }).click();
     await page.getByRole("button", { name: "Save account", exact: true }).click();

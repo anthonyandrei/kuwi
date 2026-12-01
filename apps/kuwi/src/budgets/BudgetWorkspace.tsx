@@ -487,7 +487,7 @@ export function BudgetWorkspace({
 
 const styles = StyleSheet.create({
   content: { gap: 16 },
-  heading: { color: ink, fontFamily: "Figtree", fontSize: 28, lineHeight: 34, fontWeight: "800" },
+  heading: { color: ink, fontFamily: "system-ui", fontSize: 28, lineHeight: 34, fontWeight: "800" },
   subheading: { color: ink, fontSize: 21, lineHeight: 27, fontWeight: "700" },
   label: { color: ink, fontSize: 15, fontWeight: "600" },
   note: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19 },

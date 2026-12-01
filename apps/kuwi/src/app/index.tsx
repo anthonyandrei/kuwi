@@ -27,6 +27,7 @@ import { TransactionWorkspace, clearTransactionDrafts } from "../transactions/Tr
 import { TransferWorkspace, clearTransferDrafts } from "../transfers/TransferWorkspace";
 import { BudgetWorkspace, clearBudgetDrafts } from "../budgets/BudgetWorkspace";
 import { HomeWorkspace } from "../home/HomeWorkspace";
+import { KoalaPeek } from "../home/KoalaMascot";
 import { WalletWorkspace } from "../wallet/WalletWorkspace";
 const currencies = [
   ["PHP", "Philippine Peso"],
@@ -36,9 +37,9 @@ const currencies = [
   ["JPY", "Japanese Yen"],
   ["TWD", "New Taiwan Dollar"],
 ];
-const cream = "var(--kuwi-page)",
+const pageBackground = "var(--kuwi-page)",
   ink = "var(--kuwi-ink)",
-  sage = "var(--kuwi-accent-button)",
+  accentButton = "var(--kuwi-accent-button)",
   accentText = "var(--kuwi-accent-text)";
 
 /** Draw a compact icon for the main tabs and their selected state.
@@ -755,11 +756,10 @@ export default function Home() {
     <View style={s.appFrame}>
       <ScrollView
         style={s.scroll}
-        contentContainerStyle={[s.page, routeView === "home" && screenWidth < 768 && s.pageWithFloatingAction]}
+        contentContainerStyle={[s.page, mainWorkspace && s.pageWithFloatingAction]}
         keyboardShouldPersistTaps="handled"
       >
         <View style={[s.shell, screenWidth >= 768 && s.shellWide]}>
-        <Text style={s.brand}>kuwi</Text>
         {error && !accountForm && !backupCandidate && !dataManagementOpen && !troubleshootingOpen ? (
           <Text accessibilityRole="alert" style={s.error}>
             {error}
@@ -1209,7 +1209,7 @@ export default function Home() {
                     style={[
                       s.input,
                       currency === code && {
-                        borderColor: sage,
+                        borderColor: accentButton,
                         borderWidth: 2,
                       },
                     ]}
@@ -1257,25 +1257,29 @@ export default function Home() {
       </ScrollView>
       {saved && mainWorkspace && phase === "ready" && !accountForm && !transactionMode && !transferOpen ? (
         <View accessibilityRole="navigation" accessibilityLabel="Main navigation" style={s.bottomNav}>
-          <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "home" }} aria-current={routeView === "home" ? "page" : undefined} onPress={() => navigateMain("home")} style={[s.navItem, routeView === "home" && s.navItemSelected]}>
-            <NavigationIcon name="home" selected={routeView === "home"} />
-            <Text style={[s.navLabel, routeView === "home" && s.navLabelSelected]}>Home</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "accounts" || routeView === "account" }} aria-current={routeView === "accounts" || routeView === "account" ? "page" : undefined} onPress={() => navigateMain("accounts")} style={[s.navItem, (routeView === "accounts" || routeView === "account") && s.navItemSelected]}>
-            <NavigationIcon name="wallet" selected={routeView === "accounts" || routeView === "account"} />
-            <Text style={[s.navLabel, (routeView === "accounts" || routeView === "account") && s.navLabelSelected]}>Wallet</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: budgetsSelected }}
-            aria-current={budgetsSelected ? "page" : undefined}
-            onPress={() => { if (!budgetsSelected) void openBudgetWorkspace(); }}
-            style={[s.navItem, budgetsSelected && s.navItemSelected]}
-          >
-            <NavigationIcon name="budgets" selected={budgetsSelected} />
-            <Text style={[s.navLabel, budgetsSelected && s.navLabelSelected]}>Budgets</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Add transaction" onPress={() => void openQuickEntry()} style={[s.navItem, s.addNavItem]}>
+          {routeView === "accounts" || routeView === "account" ? <KoalaPeek pose="wallet-peek" testID="wallet-koala-peek" /> : null}
+          {budgetsSelected ? <KoalaPeek pose="budget-peek" testID="budgets-koala-peek" /> : null}
+          <View nativeID="main-navigation-pill" style={s.navPill}>
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "home" }} aria-current={routeView === "home" ? "page" : undefined} onPress={() => navigateMain("home")} style={[s.navItem, routeView === "home" && s.navItemSelected]}>
+              <NavigationIcon name="home" selected={routeView === "home"} />
+              <Text style={[s.navLabel, routeView === "home" && s.navLabelSelected]}>Home</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "accounts" || routeView === "account" }} aria-current={routeView === "accounts" || routeView === "account" ? "page" : undefined} onPress={() => navigateMain("accounts")} style={[s.navItem, (routeView === "accounts" || routeView === "account") && s.navItemSelected]}>
+              <NavigationIcon name="wallet" selected={routeView === "accounts" || routeView === "account"} />
+              <Text style={[s.navLabel, (routeView === "accounts" || routeView === "account") && s.navLabelSelected]}>Wallet</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: budgetsSelected }}
+              aria-current={budgetsSelected ? "page" : undefined}
+              onPress={() => { if (!budgetsSelected) void openBudgetWorkspace(); }}
+              style={[s.navItem, budgetsSelected && s.navItemSelected]}
+            >
+              <NavigationIcon name="budgets" selected={budgetsSelected} />
+              <Text style={[s.navLabel, budgetsSelected && s.navLabelSelected]}>Budgets</Text>
+            </Pressable>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Add transaction" onPress={() => void openQuickEntry()} style={[s.addNavItem]}>
             <NavigationIcon name="add" selected />
           </Pressable>
         </View>
@@ -1284,7 +1288,7 @@ export default function Home() {
   );
 }
 const s = StyleSheet.create({
-  appFrame: { flex: 1, minHeight: "100%", backgroundColor: cream },
+  appFrame: { flex: 1, minHeight: "100%", backgroundColor: pageBackground },
   scroll: { flex: 1 },
   overlay: {
     flex: 1,
@@ -1292,7 +1296,7 @@ const s = StyleSheet.create({
     backgroundColor: "color-mix(in srgb, var(--kuwi-ink) 40%, transparent)",
   },
   calculator: {
-    backgroundColor: cream,
+    backgroundColor: pageBackground,
     padding: 24,
     paddingBottom: "max(24px, env(safe-area-inset-bottom))",
     borderTopLeftRadius: 28,
@@ -1301,7 +1305,7 @@ const s = StyleSheet.create({
   },
   keys: { flexDirection: "row", flexWrap: "wrap" },
   key: { width: "33.33%", padding: 16, alignItems: "center" },
-  page: { flexGrow: 1, backgroundColor: cream, paddingHorizontal: 24, paddingTop: "max(24px, env(safe-area-inset-top))", paddingBottom: 24, paddingLeft: "max(20px, env(safe-area-inset-left))", paddingRight: "max(20px, env(safe-area-inset-right))" },
+  page: { flexGrow: 1, backgroundColor: pageBackground, paddingHorizontal: 24, paddingTop: "max(24px, env(safe-area-inset-top))", paddingBottom: 24, paddingLeft: "max(20px, env(safe-area-inset-left))", paddingRight: "max(20px, env(safe-area-inset-right))" },
   pageWithFloatingAction: { paddingBottom: 160 },
   shell: {
     width: "100%",
@@ -1311,14 +1315,13 @@ const s = StyleSheet.create({
     paddingBottom: 32,
   },
   shellWide: { maxWidth: 760 },
-  brand: { color: ink, fontFamily: "Figtree", fontSize: 32, fontWeight: "800", marginBottom: 24 },
   content: { gap: 18 },
   title: { fontSize: 32, lineHeight: 38, fontWeight: "700", color: ink },
   copy: { fontSize: 17, lineHeight: 26, color: ink },
   label: { fontSize: 16, fontWeight: "600", color: ink },
   note: { fontSize: 14, lineHeight: 22, color: "var(--kuwi-secondary-text)" },
   welcomeMark: { width: 104, height: 104, alignItems: "center", justifyContent: "center", borderRadius: 32, backgroundColor: "var(--kuwi-summary)", marginBottom: 12 },
-  welcomeMarkText: { color: "var(--kuwi-accent-text)", fontFamily: "Figtree", fontSize: 64, lineHeight: 72, fontWeight: "800" },
+  welcomeMarkText: { color: "var(--kuwi-accent-text)", fontFamily: "system-ui", fontSize: 64, lineHeight: 72, fontWeight: "800" },
   input: {
     padding: 18,
     borderWidth: 1,
@@ -1331,11 +1334,11 @@ const s = StyleSheet.create({
   button: {
     padding: 18,
     borderRadius: 14,
-    backgroundColor: sage,
+    backgroundColor: accentButton,
     alignItems: "center",
   },
   buttonText: { color: "var(--kuwi-accent-on)", fontSize: 17, fontWeight: "600" },
-  secondaryButton: { padding: 14, borderRadius: 14, borderWidth: 1, borderColor: sage, backgroundColor: "var(--kuwi-surface)", alignItems: "center" },
+  secondaryButton: { padding: 14, borderRadius: 14, borderWidth: 1, borderColor: accentButton, backgroundColor: "var(--kuwi-surface)", alignItems: "center" },
   secondaryButtonText: { color: ink, fontSize: 16, fontWeight: "600" },
   disabled: { opacity: 0.5 },
   error: {
@@ -1371,15 +1374,16 @@ const s = StyleSheet.create({
   editButtonText: { color: accentText, fontSize: 14, fontWeight: "700" },
   typeOptions: { flexDirection: "row", gap: 8 },
   typeOption: { flex: 1, alignItems: "center", minHeight: 44, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: "var(--kuwi-input-border)", backgroundColor: "var(--kuwi-surface)" },
-  typeSelected: { borderColor: sage, borderWidth: 2, backgroundColor: "var(--kuwi-selected)" },
+  typeSelected: { borderColor: accentButton, borderWidth: 2, backgroundColor: "var(--kuwi-selected)" },
   currencyOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   currencyOption: { minWidth: 54, minHeight: 44, alignItems: "center", justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 11, borderWidth: 1, borderColor: "var(--kuwi-input-border)", backgroundColor: "var(--kuwi-surface)" },
   lockedInput: { opacity: 0.65, backgroundColor: "var(--kuwi-selected)" },
   balance: { fontSize: 36, fontWeight: "600", color: ink },
-  bottomNav: { flexDirection: "row", justifyContent: "space-around", alignItems: "center", gap: 4, paddingTop: 8, paddingBottom: "max(8px, env(safe-area-inset-bottom))", paddingLeft: "max(12px, env(safe-area-inset-left))", paddingRight: "max(12px, env(safe-area-inset-right))", borderTopWidth: 1, borderTopColor: "var(--kuwi-divider)", backgroundColor: "var(--kuwi-surface)" },
-  navItem: { flex: 1, minWidth: 52, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 1, borderRadius: 14 },
+  bottomNav: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", justifyContent: "center", alignItems: "flex-end", gap: 9, paddingTop: 50, paddingBottom: "max(12px, env(safe-area-inset-bottom))", paddingLeft: "max(12px, env(safe-area-inset-left))", paddingRight: "max(12px, env(safe-area-inset-right))" },
+  navPill: { flex: 1, maxWidth: 360, flexDirection: "row", alignItems: "center", gap: 2, padding: 5, borderRadius: 999, borderWidth: 1, borderColor: "var(--kuwi-border)", backgroundColor: "color-mix(in srgb, var(--kuwi-surface) 82%, transparent)", shadowColor: "#000000", shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+  navItem: { flex: 1, minWidth: 0, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 1, borderRadius: 999 },
   navItemSelected: { backgroundColor: "var(--kuwi-selected)" },
   navLabel: { color: "var(--kuwi-secondary-text)", fontSize: 11, lineHeight: 15, fontWeight: "600" },
   navLabelSelected: { color: ink, fontWeight: "700" },
-  addNavItem: { flex: 0, width: 52, height: 52, minWidth: 52, padding: 0, borderRadius: 26, backgroundColor: sage },
+  addNavItem: { flex: 0, width: 54, height: 54, minWidth: 54, alignItems: "center", justifyContent: "center", padding: 0, borderRadius: 27, backgroundColor: accentButton, shadowColor: "#000000", shadowOpacity: 0.16, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 9 },
 });

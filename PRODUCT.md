@@ -52,10 +52,11 @@ transfers, budgets, and backup/restore.
 
 The app in `apps/kuwi` implements local onboarding, accounts, expenses,
 ordinary income, offline cross-currency transfers, category budgets, and
-backup/restore. These workflows use local SQLite storage. Browser validation
-passes in Chromium and disk-backed WebKit. Physical iPhone acceptance for
-finance workflows remains pending. The grouped Wallet is in place, and the net
-worth snapshot is planned. Clerk and Convex are not provisioned.
+backup/restore. Home and Wallet show balances grouped by currency, and the
+browser UI uses the local ledger commands. These workflows use local SQLite
+storage. Browser validation runs in Chromium and disk-backed WebKit. Physical
+iPhone acceptance for finance workflows remains pending. Clerk and Convex are
+not provisioned.
 
 Use the accepted Expo, React Native Web, Expo Router, and Reanimated client.
 Keep durable local data in SQLite/WASM with OPFS SAHPool. Convex is the selected
@@ -73,10 +74,11 @@ must preserve existing data and avoid partial or duplicate financial records.
 - The sync protocol and conflict policy remain open.
 - AI implementation and provider remain open. Published Tarsi capabilities
   do not establish Kuwi's implementation or offline AI behavior.
-- The Home/Wallet interface pass uses phone-size browser checks for layout
-  and animation. Anthony will give feedback during his own iPhone use; this pass
+- Issue #18 updates the Home, Wallet, and Budgets interface using phone-size
+  browser checks. Anthony can give feedback during his own iPhone use; this pass
   does not require a separate iPhone or Simulator visual/animation test session.
-  See [the original interface specification](docs/specs/home-wallet-mascot-motion.md).
+  The prior direction is recorded in the
+  [historical interface specification](docs/specs/home-wallet-mascot-motion.md).
 - Physical iPhone installation, full closure and offline reopening, storage
   ownership, and keyboard requirements remain governed by their owning issues.
   The Home/Wallet testing decision does not close those issues.
@@ -85,30 +87,32 @@ must preserve existing data and avoid partial or duplicate financial records.
 
 Use the Kuwi name. Draw on Wise and Revolut for an original interface, with
 clear currency labels, legible balances, and visible breakdowns. Earlier Tarsi
-research is historical reference. Keep the app UI mascot-free, and use the
-original koala mascot only for the PWA home-screen icon.
+research is historical reference.
 
-On 2026-11-22, Anthony chose Ink and clay with Wise-inspired styling (variant 5,
-`ink-wise`) as the migration target after comparing the prototypes on Home and
-Wallet. Use the warm paper and clay palette in light and dark mode, Figtree for
-headings and prominent amounts, and Inter for interface text. Rounded summaries
-give the main amount a clear focal point, and simple divider-led lists keep
-activity and balances easy to scan. See the [style prototype](prototypes/kuwi-style-prototype.html).
+The 2026-11-22 Ink and clay direction was replaced by the interface in issue
+#18. Use the lime `#9FE870` and forest `#163300` palette, a light ground of
+`#F5F7F0`, and dark ground and surface colors `#182218` and `#222E21`. Use the
+system font. The original koala greets users on Home and peeks above the Wallet
+and Budgets navigation. Honor reduced-motion preferences. Follow the
+[green prototype](prototypes/kuwi-green-prototype.html).
 
 Keep the Wallet name across navigation and the screen. Put the current net worth
 snapshot above the existing account groups, with a breakdown of what the user
 has and owes. Show separate totals for mixed currencies. See [Net worth](GLOSSARY.md#language).
 
-### Home
+### Home, Wallet, and Budgets
 
-- Lead with spending this week and show the date range.
-- Show recent activity with the entry name, amount, and account. Show a new
-  entry in the feed after it saves.
-- On phone-sized screens, place a labeled **Add transaction** button in a
-  lower-right overlay above the bottom navigation and safe area. Leave enough
-  scroll space for the final activity row to clear the button.
-- On wider browser screens, place **Add transaction** at the right of the Home
-  header.
+- Home leads with net worth grouped by currency, then recent activity and
+  spending details. Keep the currency code beside each amount.
+- Show each activity entry's name, amount, and account. A saved entry appears
+  in the feed after the existing local write succeeds.
+- Wallet keeps the grouped account list and per-currency net worth breakdown.
+  Provide one **Add wallet** action.
+- Budgets keep their current calculations and progress displays.
+- Use a floating frosted navigation pill for Home, Wallet, and Budgets, with a
+  separate circular **Add transaction** button and enough scroll space above it.
+- Keep the Home koala animation brief. On Wallet and Budgets, show both ears in
+  the koala peek above the navigation, clear of controls.
 
 ## Evidence on hand
 

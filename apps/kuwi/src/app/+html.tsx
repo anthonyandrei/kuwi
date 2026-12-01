@@ -18,74 +18,80 @@ export default function Html({ children }: PropsWithChildren) {
           name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover"
         />
-        <meta name="theme-color" content="#f9f5ec" />
-        <meta name="theme-color" content="#241d1a" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#f5f7f0" />
+        <meta name="theme-color" content="#182218" media="(prefers-color-scheme: dark)" />
         <style>{`
-          @font-face {
-            font-family: Inter;
-            src: url('/fonts/Inter-variable.ttf') format('truetype');
-            font-style: normal;
-            font-weight: 100 900;
-            font-display: swap;
-          }
-          @font-face {
-            font-family: Figtree;
-            src: url('/fonts/Figtree-variable.ttf') format('truetype');
-            font-style: normal;
-            font-weight: 100 900;
-            font-display: swap;
-          }
           :root {
             color-scheme: light dark;
-            --kuwi-page: #f9f5ec;
-            --kuwi-summary: #f0e4d4;
-            --kuwi-ink: #30231d;
-            --kuwi-accent-button: #843e28;
-            --kuwi-accent-on: #ffffff;
-            --kuwi-accent-text: #843e28;
-            --kuwi-secondary-text: #665448;
-            --kuwi-border: #c8b4a3;
-            --kuwi-input-border: #9a806c;
-            --kuwi-surface: #fffdf9;
-            --kuwi-selected: #eddfcf;
-            --kuwi-divider: #dfd0c1;
-            --kuwi-soft: #f4ecdf;
-            --kuwi-error-bg: #f8e5df;
-            --kuwi-error-fg: #752e1a;
-            --kuwi-warning-bg: #f5e8ce;
-            --kuwi-warning-fg: #59391e;
-            --kuwi-success-fg: #405a3b;
-            --kuwi-danger-border: #d7a08c;
-            --kuwi-danger-surface: #fff8f2;
+            --kuwi-page: #f5f7f0;
+            --kuwi-summary: #e7f1df;
+            --kuwi-ink: #163300;
+            --kuwi-accent-button: #9fe870;
+            --kuwi-accent-on: #163300;
+            --kuwi-accent-text: #35651f;
+            --kuwi-secondary-text: #52634b;
+            --kuwi-border: #d5e0cf;
+            --kuwi-input-border: #82977a;
+            --kuwi-surface: #ffffff;
+            --kuwi-selected: #e3efd9;
+            --kuwi-divider: #dce5d6;
+            --kuwi-soft: #edf3e8;
+            --kuwi-error-bg: #f8e3df;
+            --kuwi-error-fg: #812f25;
+            --kuwi-warning-bg: #f5edcf;
+            --kuwi-warning-fg: #5e4b17;
+            --kuwi-success-fg: #356c35;
+            --kuwi-danger-border: #d99a8e;
+            --kuwi-danger-surface: #fff8f5;
+            --kuwi-mark-bg: #dbe9d1;
+            --kuwi-mark-fg: #24451a;
+            --kuwi-shadow: #dce8d4;
+            --kuwi-chart-1: #35651f;
+            --kuwi-chart-2: #709c4d;
+            --kuwi-chart-3: #bc8d38;
+            --kuwi-chart-4: #56798b;
+            --kuwi-chart-5: #917253;
+            --kuwi-chart-6: #43806d;
           }
           @media (prefers-color-scheme: dark) {
             :root {
-              --kuwi-page: #241d1a;
-              --kuwi-summary: #3e2b24;
-              --kuwi-ink: #fff0e6;
-              --kuwi-accent-button: #ffb49a;
-              --kuwi-accent-on: #381e15;
-              --kuwi-accent-text: #ffb49a;
-              --kuwi-secondary-text: #d7bdb0;
-              --kuwi-border: #765647;
-              --kuwi-input-border: #a78870;
-              --kuwi-surface: #30241f;
-              --kuwi-selected: #4a332a;
-              --kuwi-divider: #594137;
-              --kuwi-soft: #352821;
-              --kuwi-error-bg: #542c2a;
-              --kuwi-error-fg: #ffd5cd;
-              --kuwi-warning-bg: #51402a;
-              --kuwi-warning-fg: #f6d9a6;
-              --kuwi-success-fg: #bce3c0;
-              --kuwi-danger-border: #a9695b;
-              --kuwi-danger-surface: #372421;
+              --kuwi-page: #182218;
+              --kuwi-summary: #273727;
+              --kuwi-ink: #f0f5eb;
+              --kuwi-accent-button: #9fe870;
+              --kuwi-accent-on: #163300;
+              --kuwi-accent-text: #b4e992;
+              --kuwi-secondary-text: #c0ceb7;
+              --kuwi-border: #3b4a38;
+              --kuwi-input-border: #71846b;
+              --kuwi-surface: #222e21;
+              --kuwi-selected: #30422e;
+              --kuwi-divider: #364435;
+              --kuwi-soft: #273527;
+              --kuwi-error-bg: #4d2926;
+              --kuwi-error-fg: #ffd1c9;
+              --kuwi-warning-bg: #463b21;
+              --kuwi-warning-fg: #f5dda1;
+              --kuwi-success-fg: #b7e5b2;
+              --kuwi-danger-border: #946359;
+              --kuwi-danger-surface: #302321;
+              --kuwi-mark-bg: #344733;
+              --kuwi-mark-fg: #d9f3c9;
+              --kuwi-shadow: #111a12;
+              --kuwi-chart-1: #a7da82;
+              --kuwi-chart-2: #7fb766;
+              --kuwi-chart-3: #edc76d;
+              --kuwi-chart-4: #8bb8c8;
+              --kuwi-chart-5: #d0a77a;
+              --kuwi-chart-6: #7dc5a7;
             }
           }
           html, body, #root { min-height: 100%; background: var(--kuwi-page); color: var(--kuwi-ink); }
-          body { margin: 0; font-family: Inter, system-ui, sans-serif; }
-          :focus-visible { outline: 3px solid #a3512d; outline-offset: 3px; }
-          @media (prefers-color-scheme: dark) { :focus-visible { outline-color: #f0b58c; } }
+          body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; }
+          :focus-visible { outline: 3px solid #528237; outline-offset: 3px; }
+          @media (prefers-color-scheme: dark) { :focus-visible { outline-color: #9fe870; } }
+          #main-navigation-pill { backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+          @media (prefers-reduced-transparency: reduce) { #main-navigation-pill { background: var(--kuwi-surface); } }
           [aria-invalid="true"] { border-color: var(--kuwi-error-fg) !important; }
           [role="button"], [role="radio"], [role="checkbox"] {
             cursor: pointer;

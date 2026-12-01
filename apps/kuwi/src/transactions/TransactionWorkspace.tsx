@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { deleteTransaction, saveExpense, saveIncome, updateTransaction } from "./commands";
+import { AccountMark } from "../wallet/AccountMark";
 import {
   getLocalDate,
   parseExpenseAmount,
@@ -634,9 +635,12 @@ export function TransactionWorkspace({
                 }}
                 style={[styles.category, candidate.id === activeAccount.id && styles.categorySelected]}
               >
-                <Text style={[styles.categoryText, candidate.id === activeAccount.id && styles.categoryTextSelected]}>
-                  {candidate.name} · {candidate.currency_code}{candidate.id === activeAccount.id ? "  ✓" : ""}
-                </Text>
+                <View style={styles.accountChoice}>
+                  <AccountMark name={candidate.name} type={candidate.type} />
+                  <Text style={[styles.categoryText, candidate.id === activeAccount.id && styles.categoryTextSelected]}>
+                    {candidate.name} · {candidate.currency_code}{candidate.id === activeAccount.id ? "  ✓" : ""}
+                  </Text>
+                </View>
               </Pressable>
             ))}
           </View>
@@ -789,7 +793,7 @@ const styles = StyleSheet.create({
   entryModeTextSelected: { fontWeight: "800" },
   back: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
   backText: { color: accentText, fontSize: 15, fontWeight: "700" },
-  title: { color: ink, fontFamily: "Figtree", fontSize: 28, lineHeight: 34, fontWeight: "800" },
+  title: { color: ink, fontFamily: "system-ui", fontSize: 28, lineHeight: 34, fontWeight: "800" },
   copy: { color: ink, fontSize: 16, lineHeight: 24 },
   emptyState: { alignItems: "center", gap: 10, paddingVertical: 12 },
   emptyTitle: { color: ink, fontSize: 18, lineHeight: 24, fontWeight: "700" },
@@ -805,6 +809,7 @@ const styles = StyleSheet.create({
     backgroundColor: "var(--kuwi-surface)",
   },
   categories: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  accountChoice: { flexDirection: "row", alignItems: "center", gap: 6 },
   category: {
     minWidth: "30%",
     minHeight: 44,

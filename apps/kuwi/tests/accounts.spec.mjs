@@ -307,7 +307,7 @@ async function finishSetup(page, {
   await page.getByRole("button", { name: "Save my account" }).click();
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
 }
 
 /** Return a browser-local calendar date offset from today.
@@ -369,7 +369,7 @@ test("a populated legacy build updates on the same origin and reopens offline", 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
     await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true }).click();
-    await expect(page.getByText("Welcome, Anthony.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Welcome back, Anthony.", { exact: true })).toBeVisible();
     await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
     await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,234.56");
     await page.getByRole("button", { name: "View account Cash" }).click();
@@ -455,7 +455,7 @@ test("a legacy expense and backup survive the shell update", async ({
     await page.reload();
     await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
     await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
     await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,224.56");
     await page.getByRole("button", { name: "View account Cash" }).click();
     await page.getByRole("button", { name: "Transaction history" }).click();
@@ -463,7 +463,7 @@ test("a legacy expense and backup survive the shell update", async ({
     await page.getByRole("button", { name: "Back to account" }).click();
     await page.getByRole("button", { name: "Back to accounts" }).click();
 
-    await page.getByRole("button", { name: "Add account" }).click();
+    await page.getByRole("button", { name: "Add wallet" }).click();
     await page.getByLabel("Account name").fill("Reserve");
     await page.getByRole("button", { name: "Save account" }).click();
     await page.getByRole("button", { name: "View account Cash" }).click();
@@ -544,7 +544,7 @@ test("accounts can be added and renamed, with linked balances retained offline",
   context,
 }) => {
   await finishSetup(page);
-  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Travel wallet");
   await page.getByLabel("Opening balance (PHP)").fill("250.75");
   await page.getByRole("button", { name: "Save account" }).click();
@@ -594,7 +594,7 @@ test("accounts use supported currencies and keep a credit limit separate from ow
   page,
 }) => {
   await finishSetup(page);
-  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Travel fund");
   await page.getByRole("radio", { name: "Assets" }).click();
   const assetsOption = page.getByRole("radio", { name: "Assets" });
@@ -615,7 +615,7 @@ test("accounts use supported currencies and keep a credit limit separate from ow
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
 
-  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Everyday card");
   await page.getByRole("radio", { name: "Credit" }).click();
   await page.getByLabel("Credit limit (PHP)").fill("50000");
@@ -632,7 +632,7 @@ test("retries of one account save reuse the operation and create one opening adj
 }) => {
   storageFault.current = "accountReply";
   await finishSetup(page);
-  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Reserve");
   await page.getByLabel("Opening balance (PHP)").fill("75.00");
   await page.getByRole("button", { name: "Save account" }).click();
@@ -662,7 +662,7 @@ test("expense and income edits move effects between accounts and deletions prese
 }) => {
   const yesterday = await localDate(page, 1);
   await finishSetup(page, { openingBalance: "1000" });
-  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Reserve");
   await page.getByLabel("Opening balance (PHP)").fill("200");
   await page.getByRole("button", { name: "Save account" }).click();
@@ -1045,12 +1045,12 @@ test("cross-currency transfers preserve both minor-unit amounts through history,
   page,
 }) => {
   await finishSetup(page);
-  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Dollar source");
   await page.getByRole("button", { name: "USD US Dollar" }).click();
   await page.getByLabel("Opening balance (USD)").fill("200");
   await page.getByRole("button", { name: "Save account" }).click();
-  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Yen wallet");
   await page.getByRole("button", { name: "JPY Japanese Yen" }).click();
   await page.getByLabel("Opening balance (JPY)").fill("0");
@@ -1110,12 +1110,12 @@ test("cross-currency transfers preserve both minor-unit amounts through history,
 
 test("received-amount entry keeps its entered minor units when the implied rate cannot round-trip", async ({ page }) => {
   await finishSetup(page);
-  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Yen source");
   await page.getByRole("button", { name: "JPY Japanese Yen" }).click();
   await page.getByLabel("Opening balance (JPY)").fill("100");
   await page.getByRole("button", { name: "Save account" }).click();
-  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Dollar destination");
   await page.getByRole("button", { name: "USD US Dollar" }).click();
   await page.getByLabel("Opening balance (USD)").fill("0");
@@ -1154,7 +1154,7 @@ test("a failed cross-currency write rolls back every effect and retries once", a
 }) => {
   storageFault.current = "transferAtomicity";
   await finishSetup(page, { openingBalance: "1000" });
-  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Dollar wallet");
   await page.getByRole("button", { name: "USD US Dollar" }).click();
   await page.getByRole("button", { name: "Save account" }).click();
@@ -1180,7 +1180,7 @@ test("a lost transfer reply reuses the committed conversion and writes its fee o
 }) => {
   storageFault.current = "transferReply";
   await finishSetup(page, { openingBalance: "1000" });
-  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Dollar wallet");
   await page.getByRole("button", { name: "USD US Dollar" }).click();
   await page.getByRole("button", { name: "Save account" }).click();
@@ -1292,7 +1292,7 @@ test("a populated currency-aware v7 store keeps received amounts when budgets ar
 
 test("manual transfer entry saves and reopens while offline", async ({ page, context }) => {
   await finishSetup(page, { openingBalance: "1000" });
-  await page.getByRole("button", { name: "Add account" }).click();
+  await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Dollar wallet");
   await page.getByRole("button", { name: "USD US Dollar" }).click();
   await page.getByLabel("Opening balance (USD)").fill("0");
@@ -1329,7 +1329,7 @@ test("migrates a populated v1 database into derived account balances", async ({
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
   await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,234.56");
   await page.getByRole("button", { name: "Edit account Cash" }).click();
   await expect(page.getByLabel("Opening balance (PHP)")).not.toBeEditable();

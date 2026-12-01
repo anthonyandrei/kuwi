@@ -182,7 +182,7 @@ test("a quota failure stays visible and reopening keeps the saved account", asyn
   await expect(page.getByRole("alert")).toContainText("Storage quota exceeded");
 
   await page.getByRole("button", { name: "Retry opening", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
 });
 /**
@@ -368,7 +368,7 @@ test("lost save reply exposes retry and returns the committed setup", async ({
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,234.56");
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Your accounts", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wallet", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,234.56");
 });
@@ -413,7 +413,7 @@ test("setup retry rejects the same operation ID with different details", async (
 
   expect(response.error).toContain("already used for different account details");
   await page.getByRole("button", { name: "Retry opening", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your accounts", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wallet", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱25.00");
 });
@@ -510,7 +510,7 @@ test("failed version-three migration preserves a version-two account and can reo
   );
   storageFault.current = null;
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
   await page.getByRole("button", { name: "Add expense", exact: true }).click();
@@ -687,7 +687,7 @@ test("income reduces the amount owed on a credit account", async ({ page }) => {
   await page.getByRole("button", { name: "Save my account", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Credit card");
   await page.getByRole("radio", { name: "Credit", exact: true }).click();
   await page.getByLabel("Credit limit (PHP)", { exact: true }).fill("50000");
@@ -830,7 +830,7 @@ test("an expense increases the amount owed on a credit account", async ({
   await page.getByRole("button", { name: "Save my account", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Credit card");
   await page.getByRole("radio", { name: "Credit", exact: true }).click();
   await page.getByLabel("Credit limit (PHP)", { exact: true }).fill("50000");
@@ -1097,7 +1097,7 @@ test("same-currency transfer moves funds, records its fee, and reopens offline",
     let page = await context.newPage();
     await fundedSetup(page);
     await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
-    await page.getByRole("button", { name: "Add account", exact: true }).click();
+    await page.getByRole("button", { name: "Add wallet", exact: true }).click();
     await page.getByLabel("Account name", { exact: true }).fill("Savings");
     await page.getByRole("button", { name: "Save account", exact: true }).click();
     await page.getByRole("button", { name: "View account Cash", exact: true }).click();
@@ -1164,7 +1164,7 @@ test("transfer input truncates excess precision and blocks invalid amounts or in
 }) => {
   await fundedSetup(page);
   await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Savings");
   await page.getByRole("button", { name: "Save account", exact: true }).click();
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
@@ -1190,7 +1190,7 @@ test("credit transfers use available credit and add the principal and fee to the
   await setup(page);
   await page.getByRole("button", { name: "Save my account", exact: true }).click();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Credit card");
   await page.getByRole("radio", { name: "Credit", exact: true }).click();
   await page.getByLabel("Credit limit (PHP)", { exact: true }).fill("150");
@@ -1221,7 +1221,7 @@ test("transfer retries reuse one operation and reject conflicting operation IDs"
   storageFault.current = "transfer-reply";
   await fundedSetup(page);
   await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Savings");
   await page.getByRole("button", { name: "Save account", exact: true }).click();
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
@@ -1273,7 +1273,7 @@ test("transfer retries reuse one operation and reject conflicting operation IDs"
   }, { input });
   expect(conflict.error).toContain("different transfer details");
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Your accounts", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wallet", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱885.00");
 });
@@ -1286,7 +1286,7 @@ test("a failed transfer operation marker rolls back both accounts and its fee", 
   storageFault.current = "transfer-outbox-write";
   await fundedSetup(page);
   await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Savings");
   await page.getByRole("button", { name: "Save account", exact: true }).click();
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
@@ -1313,7 +1313,7 @@ test("a failed linked fee write rolls back the transfer and preserves the form f
   storageFault.current = "transfer-fee-write";
   await fundedSetup(page);
   await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Savings");
   await page.getByRole("button", { name: "Save account", exact: true }).click();
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
@@ -1342,7 +1342,7 @@ test("a failed fee sync marker rolls back both transfer effects before retry", a
   storageFault.current = "transfer-fee-outbox-write";
   await fundedSetup(page);
   await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Savings");
   await page.getByRole("button", { name: "Save account", exact: true }).click();
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
@@ -1371,7 +1371,7 @@ test("an interrupted transfer retries after the uncommitted account effects roll
   storageFault.current = "transfer-interrupt";
   await fundedSetup(page);
   await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Savings");
   await page.getByRole("button", { name: "Save account", exact: true }).click();
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
@@ -1421,7 +1421,7 @@ test("JPY expenses and transfers use whole yen in history and derived balances",
 
   await page.getByRole("button", { name: "Back to account", exact: true }).click();
   await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Savings");
   await page.getByRole("button", { name: "Save account", exact: true }).click();
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
@@ -1440,11 +1440,11 @@ test("transfer eligibility is visible and cross-currency accounts remain eligibl
 }) => {
   await fundedSetup(page);
   await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Investments");
   await page.getByRole("radio", { name: "Assets", exact: true }).click();
   await page.getByRole("button", { name: "Save account", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Foreign cash");
   await page.getByRole("button", { name: "USD US Dollar", exact: true }).click();
   await page.getByRole("button", { name: "Save account", exact: true }).click();
@@ -1548,7 +1548,7 @@ test("Home summarizes posted activity and keeps planned entries out of totals", 
 
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home" }).click();
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
-  await expect(page.getByText("Welcome, Anthony.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Welcome back, Anthony.", { exact: true })).toBeVisible();
   await expect(page.getByText("₱100.00", { exact: true })).toBeVisible();
   await expect(page.getByText("₱20.00", { exact: true })).toHaveCount(3);
   await expect(page.getByText("Food", { exact: true })).toHaveCount(1);
@@ -1568,7 +1568,7 @@ test("Home summarizes posted activity and keeps planned entries out of totals", 
 test("Home keeps currency summaries separate and switches the visible totals", async ({ page }) => {
   await fundedSetup(page);
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("USD wallet");
   await page.getByRole("button", { name: "USD US Dollar", exact: true }).click();
   await page.getByRole("button", { name: "Save account", exact: true }).click();
@@ -1589,15 +1589,21 @@ test("Home keeps currency summaries separate and switches the visible totals", a
   await expect(page.getByText("Food", { exact: true })).toHaveCount(1);
 });
 
-test("Home puts weekly spending and recent activity first and adds a transaction on a narrow screen", async ({ page }) => {
+test("Home shows net worth and recent activity with quick entry on a narrow screen", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 780 });
   await fundedSetup(page);
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
-  await expect(page.getByText("Spending this week", { exact: true })).toBeVisible();
+  await expect(page.getByText("Net worth", { exact: true })).toBeVisible();
+  await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("home-mascot")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Recent activity", exact: true })).toBeVisible();
   const addButton = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Add transaction", exact: true });
   await expect(addButton).toBeVisible();
+  const navigation = page.getByRole("navigation", { name: "Main navigation" });
+  const pill = navigation.locator("#main-navigation-pill");
+  await expect(pill).toBeVisible();
+  await expect(pill.getByRole("button", { name: "Add transaction", exact: true })).toHaveCount(0);
   await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 320);
 
   await addButton.click();
@@ -1610,7 +1616,7 @@ test("Home puts weekly spending and recent activity first and adds a transaction
   await expect(page.getByText("Market lunch", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /Posted expense, Market lunch/ })).toBeVisible();
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(36, 29, 26)");
+  await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(24, 34, 24)");
 });
 
 test("Wallet quick entry records money out and eligible money in for the selected wallet", async ({ page }) => {
@@ -1662,7 +1668,7 @@ test("Wallet quick entry records money out and eligible money in for the selecte
 test("Wallet shows net worth by currency and masks every total with balances", async ({ page }) => {
   await fundedSetup(page);
   await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("Credit card");
   await page.getByRole("radio", { name: "Credit", exact: true }).click();
   await page.getByLabel("Credit limit (PHP)", { exact: true }).fill("9000");
@@ -1670,7 +1676,7 @@ test("Wallet shows net worth by currency and masks every total with balances", a
   await page.getByLabel("Current balance (PHP)", { exact: true }).fill("200");
   await page.getByRole("button", { name: "Save account", exact: true }).click();
 
-  await page.getByRole("button", { name: "Add account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
   await page.getByLabel("Account name", { exact: true }).fill("USD savings");
   await page.getByRole("radio", { name: "Assets", exact: true }).click();
   await page.getByRole("button", { name: "USD US Dollar", exact: true }).click();
@@ -1706,13 +1712,13 @@ test("Wallet groups and balance visibility persist as local preferences", async 
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("••••••");
 
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Everyday, 1 account", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Show balances", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("••••••");
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home" }).click();
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
-  await expect(page.getByText("Welcome, Anthony.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Welcome back, Anthony.", { exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet" }).click();
-  await expect(page.getByRole("heading", { name: "Your accounts" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
 });

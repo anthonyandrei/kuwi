@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import type { Account } from "../storage/client";
+import { AccountMark } from "./AccountMark";
 
 type WalletGroup = { id: string; name: string };
 type WalletPreferences = { groups: WalletGroup[]; assignments: Record<string, string> };
@@ -168,8 +169,7 @@ export function WalletWorkspace({
     <View style={styles.workspace}>
       <View style={styles.heading}>
         <View style={styles.headingCopy}>
-          <Text style={styles.title}>Wallet</Text>
-          <Text accessibilityRole="header" nativeID="route-heading" style={styles.sectionTitle}>Your accounts</Text>
+          <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>Wallet</Text>
           <Text style={styles.note}>{accounts.length} {accounts.length === 1 ? "account" : "accounts"} saved on this device</Text>
         </View>
         <Pressable
@@ -253,6 +253,7 @@ export function WalletWorkspace({
                   style={styles.accountOpen}
                 >
                   <View style={styles.accountHeading}>
+                    <AccountMark name={account.name} type={account.type} />
                     <Text style={styles.accountName}>{account.name}</Text>
                     <Text style={styles.balance}>{hidden ? "••••••" : formatMoney(account.balance_minor, account.currency_code)}</Text>
                   </View>
@@ -323,9 +324,6 @@ export function WalletWorkspace({
           <Text style={styles.actionText}>Create a group</Text>
         </Pressable>
       )}
-      <Pressable accessibilityRole="button" onPress={onAddAccount} style={styles.primaryButton}>
-        <Text style={styles.primaryButtonText}>Add account</Text>
-      </Pressable>
       <Pressable accessibilityRole="button" onPress={onOpenDataManagement} style={styles.secondaryButton}>
         <Text style={styles.actionText}>Data management</Text>
       </Pressable>
@@ -362,14 +360,14 @@ const styles = StyleSheet.create({
   workspace: { gap: 18 },
   heading: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 12 },
   headingCopy: { flex: 1, minWidth: 170, gap: 4 },
-  title: { fontFamily: "Figtree", fontSize: 32, lineHeight: 38, fontWeight: "800", color: ink },
-  sectionTitle: { fontFamily: "Figtree", fontSize: 20, lineHeight: 26, fontWeight: "800", color: ink },
+  title: { fontFamily: "system-ui", fontSize: 32, lineHeight: 38, fontWeight: "800", color: ink },
+  sectionTitle: { fontFamily: "system-ui", fontSize: 20, lineHeight: 26, fontWeight: "800", color: ink },
   note: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 21 },
   netWorthSection: { gap: 10 },
   netWorthCard: { padding: 18, gap: 12, borderRadius: 20, backgroundColor: "var(--kuwi-summary)" },
   netWorthHeading: { gap: 4 },
   netWorthCurrency: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 20, fontWeight: "700" },
-  netWorthAmount: { flexShrink: 1, color: ink, fontFamily: "Figtree", fontSize: 30, lineHeight: 36, fontWeight: "900", fontVariant: ["tabular-nums"] },
+  netWorthAmount: { flexShrink: 1, color: ink, fontFamily: "system-ui", fontSize: 30, lineHeight: 36, fontWeight: "900", fontVariant: ["tabular-nums"] },
   netWorthRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, paddingTop: 8, borderTopWidth: 1, borderTopColor: "var(--kuwi-divider)" },
   netWorthDetail: { color: ink, fontSize: 15, lineHeight: 21, fontWeight: "600", fontVariant: ["tabular-nums"] },
   group: { gap: 12 },
@@ -378,7 +376,7 @@ const styles = StyleSheet.create({
   groupTitle: { color: ink, fontSize: 19, lineHeight: 26, fontWeight: "700" },
   accountCard: { padding: 16, gap: 12, borderRadius: 16, backgroundColor: "var(--kuwi-surface)", borderWidth: 1, borderColor: "var(--kuwi-border)" },
   accountOpen: { gap: 8 },
-  accountHeading: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 8 },
+  accountHeading: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
   accountName: { flex: 1, minWidth: 120, color: ink, fontSize: 18, lineHeight: 24, fontWeight: "700" },
   balance: { flexShrink: 1, color: ink, fontSize: 19, lineHeight: 25, fontWeight: "700", fontVariant: ["tabular-nums"] },
   viewText: { color: "var(--kuwi-accent-text)", fontSize: 14, lineHeight: 20, fontWeight: "700" },

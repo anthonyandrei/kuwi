@@ -1,9 +1,9 @@
 # Kuwi product app
 
 The local finance app is separate from the disposable storage probe. It uses
-Expo, React Native Web, Expo Router, Reanimated, and the supplied quokka
-reference with cream and sage colors. It supports local setup, accounts,
-expenses, income, planned entries, offline cross-currency transfers, category
+Expo, React Native Web, Expo Router, and Reanimated. Home, Wallet, and Budgets
+use a green, Wise-inspired palette with Kuwi's koala mascot. It supports local
+setup, accounts, expenses, income, planned entries, offline cross-currency transfers, category
 budgets, and versioned backup/restore. Transaction history supports editing and
 deleting entries, with an explicit Log action for planned expenses and income.
 Local use requires no sign-in.

@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
   content: { gap: 16 },
   back: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
   backText: { color: accentText, fontSize: 15, fontWeight: "700" },
-  title: { color: ink, fontFamily: "Figtree", fontSize: 28, lineHeight: 34, fontWeight: "800" },
+  title: { color: ink, fontFamily: "system-ui", fontSize: 28, lineHeight: 34, fontWeight: "800" },
   copy: { color: ink, fontSize: 16, lineHeight: 24 },
   label: { color: ink, fontSize: 15, fontWeight: "700" },
   input: {
