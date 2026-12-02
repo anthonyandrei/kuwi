@@ -85,8 +85,9 @@ has no Clerk or Convex dependency.
 The recovered planned-entry, budget, and transfer rules come from static Tarsi
 WEB code. Kuwi keeps future-dated entries planned across reopening and requires
 an explicit Log action. The native Tarsi iPhone 2.5.9 reference was unavailable
-for this work. Kuwi's budget screen covers built-in expense categories; custom
-and hidden categories, subcategory budgets, and Pro entitlements are outside
+for this work. Budgets start with built-in expense categories, and users can add
+a category while creating a budget. New categories are available in expense
+entry. Hidden categories, subcategory budgets, and Pro entitlements are outside
 the current app. Cross-currency progress stays unavailable because Kuwi has no
 exchange-quote source. Monthly budget cycles use a saved start day from 1 to 31,
 defaulting to day 1. Short months use their last day when the selected day does

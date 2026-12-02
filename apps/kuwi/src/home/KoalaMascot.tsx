@@ -143,5 +143,5 @@ export function KoalaPeek({ pose, testID }: { pose: "wallet-peek" | "budget-peek
 const styles = StyleSheet.create({
   frame: { overflow: "visible", alignItems: "center", justifyContent: "center" },
   art: { width: "100%", height: "100%" },
-  peekClip: { position: "absolute", right: 72, bottom: "calc(82px + env(safe-area-inset-bottom, 0px))", width: 82, height: 48, overflow: "hidden", alignItems: "center", justifyContent: "flex-start" },
+  peekClip: { position: "absolute", right: 72, bottom: "calc(76px + env(safe-area-inset-bottom, 0px))", width: 82, height: 54, overflow: "hidden", alignItems: "center", justifyContent: "flex-start" },
 });

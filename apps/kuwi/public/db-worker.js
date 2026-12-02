@@ -672,13 +672,14 @@ function saveMonthlyCycleStartDay(args) {
 }
 
 /** Validate and persist one category budget or zero-clear with an atomic retry receipt.
- * @param {object} args - Stable ID, built-in expense category, fixed thousandths or percentage basis points, interval, and optional rollover/date settings.
+ * @param {object} args - Stable ID, expense category or new category label, budget amount or percentage, interval, and optional rollover/date settings.
  * @returns {Promise<{state: object, replayed: boolean}>} Refreshed derived progress and whether the same committed operation was replayed.
  * @throws {Error} Fields or references are invalid, an ID conflicts, or either write fails.
  */
 async function saveBudget(args) {
   const operationId = typeof args.operationId === "string" ? args.operationId.trim() : "";
   const categoryId = typeof args.categoryId === "string" ? args.categoryId.trim() : "";
+  const categoryLabel = typeof args.categoryLabel === "string" ? args.categoryLabel.trim() : "";
   const type = args.type;
   const amountMilli = args.amountMilli;
   const percentageBasisPoints = args.percentageBasisPoints;
@@ -686,8 +687,10 @@ async function saveBudget(args) {
   const rolloverEnabled = args.rolloverEnabled === true;
   const today = localDate();
   if (!operationId) throw Error("Save could not be verified. Retry the budget change.");
-  if (!rows("SELECT id FROM categories WHERE id=?", [categoryId])[0])
+  if (!categoryId || categoryId.length > 80 || (!categoryLabel && !rows("SELECT id FROM categories WHERE id=?", [categoryId])[0]))
     throw Error("Choose an available expense category.");
+  if (categoryLabel && categoryLabel.length > 50)
+    throw Error("Category names must be 50 characters or fewer.");
   if (!["fixed", "percentage"].includes(type) || !["daily", "weekly", "bi-weekly", "monthly", "annually"].includes(interval))
     throw Error("Choose a supported budget type and period.");
   if (!Number.isSafeInteger(amountMilli) || amountMilli < 0)
@@ -703,6 +706,7 @@ async function saveBudget(args) {
   const shouldClear = type === "fixed" ? amountMilli === 0 : percentageBasisPoints === 0;
   const normalized = {
     categoryId,
+    ...(categoryLabel ? { categoryLabel } : {}),
     type,
     amountMilli: type === "fixed" ? amountMilli : 0,
     percentageBasisPoints: type === "percentage" ? percentageBasisPoints : null,
@@ -721,6 +725,22 @@ async function saveBudget(args) {
         throw Error("This retry contains different budget details.");
       replayed = true;
       return;
+    }
+
+    const category = rows("SELECT id, label FROM categories WHERE id=?", [categoryId])[0];
+    if (!category) {
+      if (!categoryLabel || shouldClear)
+        throw Error("Choose an available expense category.");
+      const duplicate = rows("SELECT label FROM categories")
+        .some(({ label }) => label.trim().toLocaleLowerCase() === categoryLabel.toLocaleLowerCase());
+      if (duplicate) throw Error("A category with this name already exists.");
+      const sortOrder = rows("SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM categories")[0].next_order;
+      db.exec({
+        sql: "INSERT INTO categories(id,label,sort_order) VALUES(?,?,?)",
+        bind: [categoryId, categoryLabel, sortOrder],
+      });
+    } else if (categoryLabel && category.label !== categoryLabel) {
+      throw Error("This category ID is already in use.");
     }
 
     const existing = rows("SELECT interval, type, rollover_enabled, rollover_started_at, biweekly_start_date, biweekly_end_date FROM budgets WHERE category_id=?", [categoryId])[0];
@@ -1097,9 +1117,24 @@ async function validateBackup(backup) {
   if (currencies.length !== Object.keys(backupCurrencies).length ||
     currencies.some(({ code, decimal_places }) => backupCurrencies[code] !== decimal_places))
     throw Error("Backup data constraints failed: the currency definitions are unsupported.");
-  if (categories.length !== backupCategories.length || categories.some((category, index) =>
-    category.id !== backupCategories[index][0] || category.label !== backupCategories[index][1] || category.sort_order !== backupCategories[index][2]))
-    throw Error("Backup data constraints failed: the category definitions are unsupported.");
+  const categoryById = new Map(categories.map((category) => [category.id, category]));
+  const categoryLabels = new Set();
+  for (const category of categories) {
+    requireText(category.id, "categories.id");
+    requireText(category.label, "categories.label");
+    requireInteger(category.sort_order, "categories.sort_order", { minimum: 0 });
+    const label = category.label.trim();
+    const normalizedLabel = label.toLocaleLowerCase();
+    if (label !== category.label || label.length > 50 || categoryLabels.has(normalizedLabel))
+      throw Error("Backup data constraints failed: category names must be unique and 50 characters or fewer.");
+    categoryLabels.add(normalizedLabel);
+  }
+  const includesBuiltInCategories = backupCategories.every(([id, label, sortOrder]) => {
+    const category = categoryById.get(id);
+    return category?.label === label && category?.sort_order === sortOrder;
+  });
+  if (!includesBuiltInCategories)
+    throw Error("Backup data constraints failed: the built-in category definitions are unsupported.");
   if (incomeCategories.length !== backupIncomeCategories.length || incomeCategories.some((category, index) =>
     category.id !== backupIncomeCategories[index][0] || category.label !== backupIncomeCategories[index][1] || category.sort_order !== backupIncomeCategories[index][2]))
     throw Error("Backup data constraints failed: the income category definitions are unsupported.");
@@ -1111,6 +1146,7 @@ async function validateBackup(backup) {
   requireUnique(adjustments, "id", "accountAdjustments");
   requireUnique(operations, "id", "pendingOperations");
   const categoryIds = requireUnique(categories, "id", "categories");
+  requireUnique(categories, "sort_order", "categories");
   const expenseIds = requireUnique(expenses, "id", "expenses");
   const pendingIds = requireUnique(pendingSync, "operation_id", "pendingSyncOperations");
   const transferIds = requireUnique(transfers, "id", "transfers");

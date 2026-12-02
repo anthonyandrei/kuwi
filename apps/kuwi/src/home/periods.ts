@@ -97,3 +97,20 @@ export function dateLabel(value: string) {
     timeZone: "UTC",
   }).format(dateAtUtcMidnight(value));
 }
+
+/** Format a compact English date range for the Home spending summary.
+ * @param start - Inclusive range start in YYYY-MM-DD form.
+ * @param end - Inclusive range end in YYYY-MM-DD form.
+ * @returns A short range such as "Nov. 30 - Dec. 6".
+ */
+export function shortDateRange(start: string, end: string) {
+  const startDate = dateAtUtcMidnight(start);
+  const endDate = dateAtUtcMidnight(end);
+  const months = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "Jun.", "Jul.", "Aug.", "Sep.", "Oct.", "Nov.", "Dec."];
+  const label = (date: Date) => months[date.getUTCMonth()] + " " + date.getUTCDate();
+  if (start === end) return label(startDate);
+  const year = startDate.getUTCFullYear() === endDate.getUTCFullYear()
+    ? ""
+    : ", " + endDate.getUTCFullYear();
+  return label(startDate) + " - " + label(endDate) + year;
+}

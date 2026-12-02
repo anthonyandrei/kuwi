@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Circle, Path } from "react-native-svg";
 import type { Account } from "../storage/client";
 import { AccountMark } from "./AccountMark";
 
@@ -19,6 +19,16 @@ function DisclosureIcon({ expanded }: { expanded: boolean }) {
   return (
     <Svg width={20} height={20} viewBox="0 0 24 24" accessible={false}>
       <Path d={path} fill="none" stroke="var(--kuwi-ink)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function BalanceVisibilityIcon({ hidden }: { hidden: boolean }) {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" accessible={false}>
+      <Path d="M2.5 12s3.4-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.4 6.5-9.5 6.5S2.5 12 2.5 12Z" fill="none" stroke="var(--kuwi-ink)" strokeWidth={1.8} strokeLinejoin="round" />
+      <Circle cx={12} cy={12} r={3} fill="none" stroke="var(--kuwi-ink)" strokeWidth={1.8} />
+      {hidden ? <Path d="m4 4 16 16" fill="none" stroke="var(--kuwi-ink)" strokeWidth={1.8} strokeLinecap="round" /> : null}
     </Svg>
   );
 }
@@ -82,7 +92,6 @@ export function saveWalletBalancesHidden(hidden: boolean) {
  * @param onEditAccount - Opens the account editor.
  * @param onAddAccount - Starts account creation.
  * @param onOpenDataManagement - Opens backup and restore tools.
- * @param onOpenTroubleshooting - Opens local storage troubleshooting.
  */
 export function WalletWorkspace({
   accounts,
@@ -91,7 +100,6 @@ export function WalletWorkspace({
   onEditAccount,
   onAddAccount,
   onOpenDataManagement,
-  onOpenTroubleshooting,
   hidden,
   onToggleVisibility,
 }: {
@@ -101,7 +109,6 @@ export function WalletWorkspace({
   onEditAccount: (account: Account) => void;
   onAddAccount: () => void;
   onOpenDataManagement: () => void;
-  onOpenTroubleshooting: () => void;
   hidden: boolean;
   onToggleVisibility: () => boolean;
 }) {
@@ -109,6 +116,7 @@ export function WalletWorkspace({
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [groupName, setGroupName] = useState("");
   const [creatingGroup, setCreatingGroup] = useState(false);
+  const [walletToolsOpen, setWalletToolsOpen] = useState(false);
   const [movingAccount, setMovingAccount] = useState<Account | null>(null);
   const [preferenceError, setPreferenceError] = useState("");
 
@@ -170,7 +178,12 @@ export function WalletWorkspace({
   }));
   const groupIds = new Set(preferences.groups.map((group) => group.id));
   const ungrouped = accounts.filter((account) => !groupIds.has(preferences.assignments[account.id]));
-  const sections = [...groups, { id: "__other__", name: "Other accounts", accounts: ungrouped }];
+  const sections = [
+    ...groups,
+    ...(ungrouped.length
+      ? [{ id: "__other__", name: groups.length ? "Other accounts" : "Accounts", accounts: ungrouped }]
+      : []),
+  ];
   const currencyTotals = new Map<string, { have: number; owe: number }>();
   for (const account of accounts) {
     const total = currencyTotals.get(account.currency_code) ?? { have: 0, owe: 0 };
@@ -184,7 +197,6 @@ export function WalletWorkspace({
       <View style={styles.heading}>
         <View style={styles.headingCopy}>
           <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>Wallet</Text>
-          <Text style={styles.note}>{accounts.length} {accounts.length === 1 ? "account" : "accounts"} saved on this device</Text>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -194,7 +206,7 @@ export function WalletWorkspace({
           onPress={toggleVisibility}
           style={styles.visibilityButton}
         >
-          <Text style={styles.actionText}>{hidden ? "Show balances" : "Hide balances"}</Text>
+          <BalanceVisibilityIcon hidden={hidden} />
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onAddAccount} style={styles.addWalletButton}>
           <Text style={styles.addWalletButtonText}>Add wallet</Text>
@@ -222,15 +234,6 @@ export function WalletWorkspace({
                   style={styles.netWorthDetail}
                 >
                   {hidden ? "••••••" : formatMoney(total.have, currency)}
-                </Text>
-              </View>
-              <View style={styles.netWorthRow}>
-                <Text style={styles.note}>What you owe</Text>
-                <Text
-                  accessibilityLabel={hidden ? "What you owe hidden" : `What you owe ${formatMoney(total.owe, currency)}`}
-                  style={styles.netWorthDetail}
-                >
-                  {hidden ? "••••••" : formatMoney(total.owe, currency)}
                 </Text>
               </View>
             </View>
@@ -312,38 +315,51 @@ export function WalletWorkspace({
           <Text style={styles.note}>Add an account to see its balance and activity here.</Text>
         </View>
       ) : null}
-      {creatingGroup ? (
-        <View style={styles.createGroup}>
-          <Text style={styles.groupTitle}>New group</Text>
-          <TextInput
-            accessibilityLabel="Group name"
-            value={groupName}
-            onChangeText={setGroupName}
-            maxLength={50}
-            onSubmitEditing={addGroup}
-            placeholder="For example, Everyday"
-            style={styles.input}
-          />
-          <View style={styles.inlineActions}>
-            <Pressable accessibilityRole="button" onPress={addGroup} style={styles.primaryButton}>
-              <Text style={styles.primaryButtonText}>Create group</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => { setCreatingGroup(false); setGroupName(""); }} style={styles.secondaryButton}>
-              <Text style={styles.actionText}>Cancel</Text>
+      <View style={styles.walletTools}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Wallet settings"
+          aria-expanded={walletToolsOpen}
+          onPress={() => setWalletToolsOpen(!walletToolsOpen)}
+          style={styles.groupHeader}
+        >
+          <Text style={styles.groupTitle}>Wallet settings</Text>
+          <DisclosureIcon expanded={walletToolsOpen} />
+        </Pressable>
+        {walletToolsOpen ? (
+          <View style={styles.walletToolsContent}>
+            {creatingGroup ? (
+              <View style={styles.createGroup}>
+                <Text style={styles.groupTitle}>New group</Text>
+                <TextInput
+                  accessibilityLabel="Group name"
+                  value={groupName}
+                  onChangeText={setGroupName}
+                  maxLength={50}
+                  onSubmitEditing={addGroup}
+                  placeholder="For example, Everyday"
+                  style={styles.input}
+                />
+                <View style={styles.inlineActions}>
+                  <Pressable accessibilityRole="button" onPress={addGroup} style={styles.primaryButton}>
+                    <Text style={styles.primaryButtonText}>Create group</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" onPress={() => { setCreatingGroup(false); setGroupName(""); }} style={styles.secondaryButton}>
+                    <Text style={styles.actionText}>Cancel</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : (
+              <Pressable accessibilityRole="button" onPress={() => setCreatingGroup(true)} style={styles.toolAction}>
+                <Text style={styles.actionText}>Create a group</Text>
+              </Pressable>
+            )}
+            <Pressable accessibilityRole="button" onPress={onOpenDataManagement} style={styles.toolAction}>
+              <Text style={styles.actionText}>Backup and restore</Text>
             </Pressable>
           </View>
-        </View>
-      ) : (
-        <Pressable accessibilityRole="button" onPress={() => setCreatingGroup(true)} style={styles.secondaryButton}>
-          <Text style={styles.actionText}>Create a group</Text>
-        </Pressable>
-      )}
-      <Pressable accessibilityRole="button" onPress={onOpenDataManagement} style={styles.secondaryButton}>
-        <Text style={styles.actionText}>Backup and restore</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" onPress={onOpenTroubleshooting} style={styles.secondaryButton}>
-        <Text style={styles.actionText}>Database troubleshooting</Text>
-      </Pressable>
+        ) : null}
+      </View>
 
       <Modal transparent visible={Boolean(movingAccount)} animationType="slide" onRequestClose={() => setMovingAccount(null)}>
         <View style={styles.overlay}>
@@ -352,7 +368,7 @@ export function WalletWorkspace({
             <Text style={styles.note}>Choose where this account appears in Wallet.</Text>
             <ScrollView style={styles.groupChoices}>
               <Pressable accessibilityRole="button" onPress={() => moveTo()} style={styles.groupChoice}>
-                <Text style={styles.actionText}>Other accounts</Text>
+                <Text style={styles.actionText}>{preferences.groups.length ? "Other accounts" : "Accounts"}</Text>
               </Pressable>
               {preferences.groups.map((group) => (
                 <Pressable key={group.id} accessibilityRole="button" onPress={() => moveTo(group.id)} style={styles.groupChoice}>
@@ -373,7 +389,7 @@ export function WalletWorkspace({
 const styles = StyleSheet.create({
   workspace: { gap: 18 },
   heading: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 12 },
-  headingCopy: { flex: 1, minWidth: 170, gap: 4 },
+  headingCopy: { flex: 1, minWidth: 120, gap: 4 },
   title: { fontFamily: "system-ui", fontSize: 32, lineHeight: 38, fontWeight: "800", color: ink },
   sectionTitle: { fontFamily: "system-ui", fontSize: 20, lineHeight: 26, fontWeight: "800", color: ink },
   note: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 21 },
@@ -385,7 +401,7 @@ const styles = StyleSheet.create({
   netWorthRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, paddingTop: 8, borderTopWidth: 1, borderTopColor: "var(--kuwi-divider)" },
   netWorthDetail: { color: ink, fontSize: 15, lineHeight: 21, fontWeight: "600", fontVariant: ["tabular-nums"] },
   group: { gap: 12 },
-  groupHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
+  groupHeader: { minHeight: 48, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
   groupHeadingCopy: { gap: 3 },
   groupTitle: { color: ink, fontSize: 19, lineHeight: 26, fontWeight: "700" },
   accountCard: { padding: 16, gap: 12, borderRadius: 16, backgroundColor: "var(--kuwi-surface)", borderWidth: 1, borderColor: "var(--kuwi-border)" },
@@ -397,12 +413,15 @@ const styles = StyleSheet.create({
   moveButton: { alignSelf: "flex-start", paddingVertical: 9, paddingHorizontal: 12, borderRadius: 10, backgroundColor: "var(--kuwi-page)" },
   cardActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   actionText: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "600" },
-  visibilityButton: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "var(--kuwi-selected)" },
+  visibilityButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: "var(--kuwi-selected)" },
   addWalletButton: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, backgroundColor: sage },
   addWalletButtonText: { color: "var(--kuwi-accent-on)", fontSize: 14, lineHeight: 20, fontWeight: "700" },
   emptyGroup: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 20, paddingVertical: 8 },
   emptyState: { padding: 20, gap: 8, borderRadius: 18, backgroundColor: "var(--kuwi-selected)" },
   createGroup: { gap: 12, padding: 16, borderRadius: 18, backgroundColor: "var(--kuwi-selected)" },
+  walletTools: { gap: 10, paddingTop: 4 },
+  walletToolsContent: { gap: 12, paddingTop: 4 },
+  toolAction: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "var(--kuwi-selected)" },
   input: { padding: 13, borderWidth: 1, borderColor: "var(--kuwi-input-border)", borderRadius: 12, fontSize: 16, color: ink, backgroundColor: "var(--kuwi-surface)" },
   inlineActions: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   primaryButton: { alignItems: "center", padding: 15, borderRadius: 14, backgroundColor: sage },

@@ -200,7 +200,6 @@ export default function Home() {
     details: BackupReview;
   } | null>(null);
   const [dataManagementOpen, setDataManagementOpen] = useState(false);
-  const [troubleshootingOpen, setTroubleshootingOpen] = useState(false);
   const editAccountRef = useRef<((account?: Account, navigate?: boolean) => void) | null>(null);
 
   /** Update the active workspace and its URL without mounting another database owner.
@@ -337,7 +336,7 @@ export default function Home() {
       const supportedViews = [
         "home", "activity", "accounts", "account", "new-account", "edit-account", "expense", "income",
         "history", "transaction-edit", "quick-entry", "transfer", "budgets", "data-management",
-        "troubleshooting", "backup-review",
+        "backup-review",
       ];
       if (!supportedViews.includes(view)) {
         replaceView("accounts");
@@ -357,7 +356,6 @@ export default function Home() {
       setTransferOpen(false);
       setBudgetOpen(false);
       setDataManagementOpen(false);
-      setTroubleshootingOpen(false);
 
       if (accountViews.includes(view) && !account) {
         replaceView("accounts");
@@ -374,8 +372,6 @@ export default function Home() {
         void database<BudgetState>("budgetState").then(setBudgetState).catch((failure: Error) => setError(failure.message));
       } else if (view === "data-management") {
         setDataManagementOpen(true);
-      } else if (view === "troubleshooting") {
-        setTroubleshootingOpen(true);
       } else if (view === "backup-review" && !backupCandidate) {
         setDataManagementOpen(true);
         replaceView("data-management");
@@ -415,7 +411,7 @@ export default function Home() {
       heading.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [routeKey, saved, selectedAccount, transactionLedger, budgetState, accountForm, backupCandidate, dataManagementOpen, troubleshootingOpen, transferOpen]);
+  }, [routeKey, saved, selectedAccount, transactionLedger, budgetState, accountForm, backupCandidate, dataManagementOpen, transferOpen]);
 
   /** Open a clean creation form or populate the editor from the selected account.
    * @param account - Account to edit; omitted to create an account.
@@ -629,17 +625,6 @@ export default function Home() {
       setSaving(false);
     }
   }
-  /** Close files before releasing ownership so another tab may safely open them. */
-  async function close() {
-    try {
-      await closeDatabase();
-      setTroubleshootingOpen(false);
-      replaceView("accounts", undefined, undefined, undefined, true);
-      setPhase("closed");
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
   /** Download the complete v4 snapshot; report export errors in the visible page alert.
    * @returns {Promise<void>} Resolves after the browser download is triggered.
    */
@@ -825,7 +810,7 @@ export default function Home() {
         }}
       >
         <View style={[s.shell, screenWidth >= 768 && s.shellWide]}>
-        {error && !accountForm && !backupCandidate && !dataManagementOpen && !troubleshootingOpen ? (
+        {error && !accountForm && !backupCandidate && !dataManagementOpen ? (
           <Text accessibilityRole="alert" style={s.error}>
             {error}
           </Text>
@@ -887,13 +872,9 @@ export default function Home() {
         </Modal>
         {phase === "loading" ? (
           <Text style={s.copy}>Opening your local account…</Text>
-        ) : phase === "error" || phase === "closed" ? (
+        ) : phase === "error" ? (
           <View style={s.content}>
-            <Text style={s.title}>
-              {phase === "closed"
-                ? "Database closed"
-                : "Unable to open your data"}
-            </Text>
+            <Text style={s.title}>Unable to open your data</Text>
             <Text style={s.copy}>
               Your existing storage stays on this device.
             </Text>
@@ -909,7 +890,6 @@ export default function Home() {
             {budgetOpen && budgetState && routeView === "budgets" ? (
               <BudgetWorkspace
                 initialState={budgetState}
-                onBack={() => { setBudgetOpen(false); backTo("accounts"); }}
                 onStateChange={setBudgetState}
               />
             ) : transferOpen && selectedAccount && routeView === "transfer" ? (
@@ -1006,13 +986,6 @@ export default function Home() {
                 {saved.accounts.map((item) => (
                   <Text key={item.id} style={s.note}>{item.name}: {balancesHidden ? "••••••" : formatMoney(item.balance_minor, item.currency_code)}</Text>
                 ))}
-              </View>
-            ) : troubleshootingOpen ? (
-              <View style={s.form}>
-                <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>Database troubleshooting</Text>
-                {button("Back to Wallet", () => { setTroubleshootingOpen(false); backTo("accounts"); }, false, "secondary")}
-                <Text style={s.note}>Close the local database to release its storage lock. Kuwi will reopen it when you retry.</Text>
-                {button("Close database", () => void close(), false, "secondary")}
               </View>
             ) : accountForm && ["new-account", "edit-account"].includes(routeView) ? (
               <View style={s.form}>
@@ -1208,7 +1181,6 @@ export default function Home() {
                   onEditAccount={(account) => editAccount(account)}
                   onAddAccount={() => editAccount()}
                   onOpenDataManagement={() => { setDataManagementOpen(true); pushView("data-management"); }}
-                  onOpenTroubleshooting={() => { setTroubleshootingOpen(true); pushView("troubleshooting"); }}
                   hidden={balancesHidden}
                   onToggleVisibility={() => {
                     const next = !balancesHidden;

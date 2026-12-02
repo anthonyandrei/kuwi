@@ -130,6 +130,7 @@ export type BudgetState = {
 export type SaveBudgetInput = {
   operationId: string;
   categoryId: string;
+  categoryLabel?: string;
   type: "fixed" | "percentage";
   amountMilli: number;
   percentageBasisPoints: number | null;

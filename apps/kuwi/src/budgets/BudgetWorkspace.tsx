@@ -1,5 +1,6 @@
 import { createElement, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import Svg, { Path } from "react-native-svg";
 import { database, type BudgetRecord, type BudgetState, type SaveBudgetInput, type SaveBudgetResult } from "../storage/client";
 
 const ink = "var(--kuwi-ink)";
@@ -14,6 +15,8 @@ const periods: [BudgetRecord["interval"], string][] = [
 
 type BudgetForm = {
   categoryId: string;
+  newCategoryId: string;
+  newCategoryLabel: string;
   type: "fixed" | "percentage";
   amount: string;
   interval: BudgetRecord["interval"];
@@ -106,19 +109,24 @@ function formatMoney(value: number, currency: string): string {
   return new Intl.NumberFormat("en-PH", { style: "currency", currency }).format(value);
 }
 
+function BudgetEmptyIcon() {
+  return (
+    <Svg width={26} height={26} viewBox="0 0 24 24" accessible={false}>
+      <Path d="M4 5.5h16v14H4zM8 9h8M8 12.5h5M8 16h3" fill="none" stroke="var(--kuwi-accent-text)" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
 /** Render category budgets, editing controls, and progress derived from the local ledger.
  * @param initialState - Category definitions and progress read from local storage.
- * @param onBack - Returns to the account workspace.
  * @param onStateChange - Receives the refreshed canonical and derived budget state after a save.
  * @returns Budget workspace view; unsaved form values remain in memory through same-session route changes.
  */
 export function BudgetWorkspace({
   initialState,
-  onBack,
   onStateChange,
 }: {
   initialState: BudgetState;
-  onBack: () => void;
   onStateChange: (state: BudgetState) => void;
 }) {
   const draftKey = initialState.preferredCurrency ?? "default";
@@ -132,6 +140,7 @@ export function BudgetWorkspace({
   const [cycleSettingsOpen, setCycleSettingsOpen] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [operationAttempt, setOperationAttempt] = useState<{ key: string; id: string } | null>(null);
+  const budgetCategoryIds = new Set(state.budgets.map((budget) => budget.category_id));
 
   useEffect(() => {
     budgetDrafts.set(draftKey, { form, cycleDay });
@@ -147,6 +156,8 @@ export function BudgetWorkspace({
     const biweeklyStartDate = current?.biweekly_start_date ?? now;
     setForm({
       categoryId,
+      newCategoryId: "",
+      newCategoryLabel: "",
       type: current?.type ?? "fixed",
       amount: current?.type === "percentage"
         ? percentageText(current.percentage_basis_points ?? 0)
@@ -155,6 +166,27 @@ export function BudgetWorkspace({
       rolloverEnabled: current?.rollover_enabled === 1,
       biweeklyStartDate,
       biweeklyEndDate: current?.biweekly_end_date ?? addDays(biweeklyStartDate, 13),
+    });
+    setError("");
+    setConfirmingClear(false);
+    setOperationAttempt(null);
+  }
+
+  /** Start a budget form with a stable category ID for retries of a new category.
+   * @returns Nothing; opens a blank budget editor.
+   */
+  function createBudget() {
+    const now = localDate();
+    setForm({
+      categoryId: "",
+      newCategoryId: crypto.randomUUID(),
+      newCategoryLabel: "",
+      type: "fixed",
+      amount: "",
+      interval: "monthly",
+      rolloverEnabled: false,
+      biweeklyStartDate: now,
+      biweeklyEndDate: addDays(now, 13),
     });
     setError("");
     setConfirmingClear(false);
@@ -210,6 +242,25 @@ export function BudgetWorkspace({
    */
   async function saveBudget(remove = false) {
     if (!form || !state.preferredCurrency) return;
+    const typedCategory = form.newCategoryLabel.trim();
+    const matchingCategory = !form.categoryId && typedCategory
+      ? state.categories.find((category) => category.label.trim().toLocaleLowerCase() === typedCategory.toLocaleLowerCase())
+      : undefined;
+    const categoryId = form.categoryId || matchingCategory?.id || form.newCategoryId;
+    const categoryLabel = !form.categoryId && !matchingCategory ? typedCategory : "";
+    if (!remove && !form.categoryId && !typedCategory) {
+      setError("Choose an expense category or enter a new category name.");
+      requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[aria-label="New category name"]')?.focus());
+      return;
+    }
+    if (!remove && !form.categoryId && matchingCategory && budgetCategoryIds.has(matchingCategory.id)) {
+      setError("That category already has a budget. Edit it from the list.");
+      return;
+    }
+    if (!remove && categoryLabel.length > 50) {
+      setError("Category names must be 50 characters or fewer.");
+      return;
+    }
     const parsed = remove ? 0 : form.type === "fixed"
       ? parseAmount(form.amount, state.preferredCurrency)
       : parsePercentage(form.amount);
@@ -238,7 +289,7 @@ export function BudgetWorkspace({
     }
     const input: Omit<SaveBudgetInput, "operationId"> = remove
       ? {
-          categoryId: form.categoryId,
+          categoryId,
           type: "fixed",
           amountMilli: 0,
           percentageBasisPoints: null,
@@ -246,7 +297,8 @@ export function BudgetWorkspace({
           rolloverEnabled: false,
         }
       : {
-          categoryId: form.categoryId,
+          categoryId,
+          ...(categoryLabel ? { categoryLabel } : {}),
           type: form.type,
           amountMilli: form.type === "fixed" ? parsed! : 0,
           percentageBasisPoints: form.type === "percentage" ? parsed! : null,
@@ -325,17 +377,14 @@ export function BudgetWorkspace({
       <Text style={secondary ? styles.secondaryButtonText : styles.buttonText}>{label}</Text>
     </Pressable>
   );
-  const budgetCategoryIds = new Set(state.budgets.map((budget) => budget.category_id));
-  const orderedCategories = [...state.categories].sort((left, right) =>
-    Number(budgetCategoryIds.has(right.id)) - Number(budgetCategoryIds.has(left.id)),
-  );
+  const availableCategories = state.categories.filter((category) => !budgetCategoryIds.has(category.id));
 
   return (
     <View style={styles.content}>
-      <Pressable accessibilityRole="button" onPress={onBack} style={styles.back}>
-        <Text style={styles.backText}>‹ Back to Wallet</Text>
-      </Pressable>
-      <Text accessibilityRole="header" nativeID="route-heading" style={styles.heading}>Budgets</Text>
+      <View style={styles.headingRow}>
+        <Text accessibilityRole="header" nativeID="route-heading" style={styles.heading}>Budgets</Text>
+        {state.budgets.length && !form ? button("Create budget", createBudget) : null}
+      </View>
       <Text style={styles.note}>Category limits apply across all accounts.</Text>
       <Text style={styles.note}>Budget currency: {state.preferredCurrency ?? "unavailable"}</Text>
       {error && !form ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
@@ -350,16 +399,54 @@ export function BudgetWorkspace({
             <Text style={styles.note}>Progress unavailable. Exchange quotes are missing for {state.summary?.missingCurrencies.join(", ")}.</Text>
           )}
         </View>
-      ) : (
-        <Text style={styles.note}>Choose an expense category to set its limit.</Text>
-      )}
+      ) : !form ? (
+        <View style={styles.emptyState}>
+          <View style={styles.emptyIcon}><BudgetEmptyIcon /></View>
+          <Text style={styles.subheading}>No budgets yet</Text>
+          <Text style={styles.note}>Set a limit for an expense category, or add your own category as you create a budget.</Text>
+          {button("Create budget", createBudget)}
+        </View>
+      ) : null}
       {form ? (
         <View style={styles.form}>
           <Text accessibilityRole="header" style={styles.subheading}>
-            {state.budgets.some((budget) => budget.category_id === form.categoryId)
-              ? `${state.categories.find(({ id }) => id === form.categoryId)?.label} budget`
-              : `New ${state.categories.find(({ id }) => id === form.categoryId)?.label} budget`}
+            {form.categoryId
+              ? (state.categories.find(({ id }) => id === form.categoryId)?.label ?? "Category") + " budget"
+              : form.newCategoryLabel.trim()
+                ? form.newCategoryLabel.trim() + " budget"
+                : "Create budget"}
           </Text>
+          {form.newCategoryId ? (
+            <>
+              <Text style={styles.label}>Choose an existing category</Text>
+              <View style={styles.categoryOptions}>
+                {availableCategories.map((category) => (
+                  <Pressable
+                    key={category.id}
+                    accessibilityRole="button"
+                    aria-pressed={form.categoryId === category.id}
+                    onPress={() => { setForm({ ...form, categoryId: category.id, newCategoryLabel: "" }); setError(""); }}
+                    style={[styles.categoryOption, form.categoryId === category.id && styles.categoryOptionSelected]}
+                  >
+                    <Text style={[styles.periodText, form.categoryId === category.id && styles.categoryOptionTextSelected]}>{category.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.label}>Or create a category</Text>
+              <TextInput
+                accessibilityLabel="New category name"
+                autoCapitalize="words"
+                maxLength={50}
+                placeholder="Category name"
+                value={form.newCategoryLabel}
+                onChangeText={(newCategoryLabel) => {
+                  setForm({ ...form, categoryId: "", newCategoryLabel });
+                  if (error === "Choose an expense category or enter a new category name.") setError("");
+                }}
+                style={styles.input}
+              />
+            </>
+          ) : null}
           <Text style={styles.label}>Budget type</Text>
           <View style={styles.options}>
             {(["fixed", "percentage"] as const).map((type) => (
@@ -468,41 +555,34 @@ export function BudgetWorkspace({
         </View>
       ) : (
         <View style={styles.categories}>
-          {orderedCategories.map((category) => {
-            const budget = state.budgets.find((candidate) => candidate.category_id === category.id);
-            return (
-              <View key={category.id} style={styles.category}>
-                <View style={styles.categoryHeading}>
-                  <Text style={styles.label}>{category.label}</Text>
-                  {budget ? (
-                    budget.available ? (
-                      <Text style={styles.categoryAmount}>
-                        {formatMoney(budget.spent ?? 0, state.preferredCurrency ?? "PHP")} / {formatMoney(budget.limit ?? 0, state.preferredCurrency ?? "PHP")}
-                      </Text>
-                    ) : (
-                      <Text style={styles.note}>Progress unavailable</Text>
-                    )
-                  ) : <Text style={styles.note}>No limit</Text>}
-                </View>
-                {budget ? (
-                  <Text style={styles.note}>
-                    {budget.type === "percentage" ? `${(budget.percentage_basis_points ?? 0) / 100}% of income` : "Fixed amount"} · {budget.period.start} to {budget.period.end}
+          {state.budgets.map((budget) => (
+            <View key={budget.category_id} style={styles.category}>
+              <View style={styles.categoryHeading}>
+                <Text style={styles.label}>{budget.category_label}</Text>
+                {budget.available ? (
+                  <Text style={styles.categoryAmount}>
+                    {formatMoney(budget.spent ?? 0, state.preferredCurrency ?? "PHP")} / {formatMoney(budget.limit ?? 0, state.preferredCurrency ?? "PHP")}
                   </Text>
-                ) : null}
-                {budget?.available ? (
-                  <>
-                    <View style={styles.track}>
-                      <View style={[styles.fill, { width: `${budget.progressPercent ?? 0}%` }]} />
-                    </View>
-                    <Text style={styles.note}>
-                      {(budget.progressPercent ?? 0).toFixed(0)}% used · {formatMoney(budget.remaining ?? 0, state.preferredCurrency ?? "PHP")} remaining
-                    </Text>
-                  </>
-                ) : null}
-                {button(budget ? `Edit ${category.label} budget` : `Set ${category.label} budget`, () => editBudget(category.id), false, true)}
+                ) : (
+                  <Text style={styles.note}>Progress unavailable</Text>
+                )}
               </View>
-            );
-          })}
+              <Text style={styles.note}>
+                {budget.type === "percentage" ? `${(budget.percentage_basis_points ?? 0) / 100}% of income` : "Fixed amount"} · {budget.period.start} to {budget.period.end}
+              </Text>
+              {budget.available ? (
+                <>
+                  <View style={styles.track}>
+                    <View style={[styles.fill, { width: `${budget.progressPercent ?? 0}%` }]} />
+                  </View>
+                  <Text style={styles.note}>
+                    {(budget.progressPercent ?? 0).toFixed(0)}% used · {formatMoney(budget.remaining ?? 0, state.preferredCurrency ?? "PHP")} remaining
+                  </Text>
+                </>
+              ) : null}
+              {button("Edit budget", () => editBudget(budget.category_id), false, true)}
+            </View>
+          ))}
         </View>
       )}
       <View style={styles.settings}>
@@ -531,18 +611,18 @@ export function BudgetWorkspace({
           </View>
         ) : null}
       </View>
-      {form ? null : button("Back to Wallet", onBack, false, true)}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   content: { gap: 16 },
-  heading: { color: ink, fontFamily: "system-ui", fontSize: 28, lineHeight: 34, fontWeight: "800" },
+  headingRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  heading: { color: ink, fontFamily: "system-ui", fontSize: 30, lineHeight: 36, fontWeight: "800" },
   subheading: { color: ink, fontSize: 21, lineHeight: 27, fontWeight: "700" },
-  label: { color: ink, fontSize: 15, fontWeight: "600" },
-  note: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19 },
-  summaryAmount: { color: ink, fontSize: 20, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  label: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "600" },
+  note: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 21 },
+  summaryAmount: { color: ink, fontSize: 22, lineHeight: 28, fontWeight: "700", fontVariant: ["tabular-nums"] },
   summary: { gap: 6, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
   settings: { gap: 8, paddingTop: 4 },
   settingsToggle: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
@@ -551,11 +631,17 @@ const styles = StyleSheet.create({
   cycleInput: { width: 112, minHeight: 44, padding: 12, borderWidth: 1, borderColor: "var(--kuwi-input-border)", borderRadius: 12, fontSize: 17, color: ink, backgroundColor: "var(--kuwi-surface)" },
   categories: { gap: 14 },
   category: { gap: 8, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
-  categoryHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
+  categoryHeading: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
   categoryAmount: { color: ink, fontSize: 14, fontWeight: "600", fontVariant: ["tabular-nums"] },
   track: { height: 8, backgroundColor: "var(--kuwi-selected)", borderRadius: 8, overflow: "hidden" },
   fill: { height: "100%", backgroundColor: sage, borderRadius: 8 },
+  emptyState: { alignItems: "flex-start", gap: 12, padding: 20, borderRadius: 18, borderWidth: 1, borderColor: "var(--kuwi-border)", backgroundColor: "var(--kuwi-surface)" },
+  emptyIcon: { width: 48, height: 48, alignItems: "center", justifyContent: "center", borderRadius: 16, backgroundColor: "var(--kuwi-selected)" },
   form: { gap: 13 },
+  categoryOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  categoryOption: { minHeight: 42, justifyContent: "center", paddingVertical: 9, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: "var(--kuwi-input-border)", backgroundColor: "var(--kuwi-surface)" },
+  categoryOptionSelected: { borderColor: sage, backgroundColor: "var(--kuwi-selected)" },
+  categoryOptionTextSelected: { color: ink },
   clearConfirmation: { gap: 9, padding: 12, borderRadius: 12, backgroundColor: "var(--kuwi-selected)" },
   clearActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   options: { flexDirection: "row", gap: 8 },
@@ -569,8 +655,6 @@ const styles = StyleSheet.create({
   checkbox: { paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 10 },
   checkMark: { width: 22, height: 22, borderWidth: 2, borderColor: sage, borderRadius: 5, backgroundColor: "var(--kuwi-surface)", alignItems: "center", justifyContent: "center" },
   checkText: { color: ink, fontSize: 16, lineHeight: 18, fontWeight: "800" },
-  back: { alignSelf: "flex-start", paddingVertical: 7, paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, borderColor: sage, backgroundColor: "var(--kuwi-surface)" },
-  backText: { color: ink, fontSize: 14, fontWeight: "600" },
   button: { alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: 13, borderRadius: 10, backgroundColor: sage },
   buttonText: { color: "var(--kuwi-accent-on)", fontSize: 14, fontWeight: "600" },
   secondaryButton: { alignSelf: "flex-start", paddingVertical: 10, paddingHorizontal: 13, borderRadius: 10, borderWidth: 1, borderColor: sage, backgroundColor: "var(--kuwi-surface)" },

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import type { DashboardTransaction, DashboardTransfer, HomeDashboard } from "../storage/client";
-import { dateLabel, homePeriod, localCalendarDate, type HomePeriod } from "./periods";
+import { dateLabel, homePeriod, localCalendarDate, shortDateRange, type HomePeriod } from "./periods";
 import { KoalaMascot } from "./KoalaMascot";
 
 const ink = "var(--kuwi-ink)";
@@ -74,6 +74,24 @@ function SpendingChart({ categories }: { categories: { key: string; label: strin
       {slices.map((slice) => <Path key={slice.key} d={slice.path} fill={slice.color} />)}
       <Circle cx="72" cy="72" r="35" fill={card} />
       <Circle cx="72" cy="72" r="57" fill="none" stroke={card} strokeWidth="2" />
+    </Svg>
+  );
+}
+
+function HistoryIcon() {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" accessible={false}>
+      <Path d="M3.5 8H8V3.5M4.1 8a8.5 8.5 0 1 1-1 7.4" fill="none" stroke="var(--kuwi-ink)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d="M12 7v5l3.5 2" fill="none" stroke="var(--kuwi-ink)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+function SpendingEmptyIcon() {
+  return (
+    <Svg width={26} height={26} viewBox="0 0 24 24" accessible={false}>
+      <Path d="M5 4.75h14A1.25 1.25 0 0 1 20.25 6v14l-3.75-2-4.5 2-4.5-2-3.75 2V6A1.25 1.25 0 0 1 5 4.75Z" fill="none" stroke="var(--kuwi-accent-text)" strokeWidth={1.7} strokeLinejoin="round" />
+      <Path d="M8 9h8M8 12.5h5" fill="none" stroke="var(--kuwi-accent-text)" strokeWidth={1.7} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -204,7 +222,7 @@ export function HomeWorkspace({
     () => timelineItems(dashboard.transactions, dashboard.transfers, savedActivity?.id ?? pinnedActivityId ?? undefined),
     [dashboard.transactions, dashboard.transfers, savedActivity?.id, pinnedActivityId],
   );
-  const rangeText = range.start === range.end ? dateLabel(range.start) : `${dateLabel(range.start)} to ${dateLabel(range.end)}`;
+  const rangeText = shortDateRange(range.start, range.end);
   const dateGroups = new Map<string, TimelineItem[]>();
   for (const item of recent) dateGroups.set(item.date, [...(dateGroups.get(item.date) ?? []), item]);
   const anyActivity = dashboard.transactions.length > 0 || dashboard.transfers.length > 0;
@@ -240,7 +258,7 @@ export function HomeWorkspace({
             <Text accessibilityRole="header" style={styles.netWorthTitle}>Net worth</Text>
             <Text style={styles.netWorthNote}>Across your accounts</Text>
           </View>
-          <KoalaMascot testID="home-mascot" size={104} />
+          <KoalaMascot testID="home-mascot" size={88} />
         </View>
         {netWorthByCurrency.size ? (
           <View style={styles.netWorthTotals}>
@@ -267,8 +285,8 @@ export function HomeWorkspace({
       <View style={[styles.section, wide && styles.overviewItem]}>
         <View style={styles.sectionHeading}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Recent activity</Text>
-          <Pressable accessibilityRole="button" onPress={onOpenAllActivity} style={styles.smallAction}>
-            <Text style={styles.smallActionText}>All activity</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="All activity" onPress={onOpenAllActivity} style={styles.smallAction}>
+            <HistoryIcon />
           </Pressable>
         </View>
         {savedActivity ? <Text accessibilityRole="status" style={styles.saveAnnouncement}>{savedActivity.message}</Text> : null}
@@ -321,7 +339,7 @@ export function HomeWorkspace({
       </View>
 
       <View style={[styles.summary, wide && styles.overviewItem, compact && styles.summaryCompact]}>
-        <View accessibilityRole="group" accessibilityLabel="Spending period" style={styles.periods}>
+        <View accessibilityRole="group" accessibilityLabel="Spending period for summary and details" style={styles.periods}>
           {periodOptions.map((option) => (
             <Pressable key={option.key} accessibilityRole="button" aria-pressed={period === option.key} onPress={() => setPeriod(option.key)} style={[styles.periodButton, period === option.key && styles.periodSelected]}>
               <Text style={[styles.periodText, period === option.key && styles.periodTextSelected]}>{option.label}</Text>
@@ -329,10 +347,10 @@ export function HomeWorkspace({
           ))}
         </View>
         <Text style={styles.summaryLabel}>{period === "weekly" ? "Spending this week" : `Spending this ${period === "daily" ? "day" : "month"}`}</Text>
+        <Text testID="home-summary-range" style={styles.summaryDetail}>{rangeText}</Text>
         <Text accessibilityLabel={`${formattedMoney(expenseMinor, currency, decimalPlaces)} ${currency}`} style={[styles.summaryAmount, compact && styles.summaryAmountCompact]}>
           {formattedMoney(expenseMinor, currency, decimalPlaces)}
         </Text>
-        <Text testID="home-summary-range" style={styles.summaryDetail}>{rangeText} · {currency}</Text>
         {dashboard.transactions.some((item) => item.currency_code === currency && item.planned)
           ? <Text style={styles.summaryNote}>Planned activity is excluded.</Text>
           : null}
@@ -344,6 +362,7 @@ export function HomeWorkspace({
         <View style={styles.sectionHeading}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Spending details</Text>
         </View>
+        <Text style={styles.note}>For {rangeText}</Text>
         {availableCurrencies.length > 1 ? (
           <View accessibilityRole="group" accessibilityLabel="Currency" style={styles.currencies}>
             <Text style={styles.note}>Currency</Text>
@@ -357,7 +376,7 @@ export function HomeWorkspace({
         <View style={styles.secondarySummary}>
           <View style={styles.secondarySummaryRow}><Text style={styles.note}>Income</Text><Text style={styles.categoryAmount}>{formattedMoney(incomeMinor, currency, decimalPlaces)}</Text></View>
           <View style={styles.secondarySummaryRow}><Text style={styles.note}>Expenses</Text><Text style={styles.categoryAmount}>{formattedMoney(expenseMinor, currency, decimalPlaces)}</Text></View>
-          <Text style={styles.note}>{rangeText} · totals in {currency}</Text>
+          <Text style={styles.note}>Income and expenses in {currency}</Text>
         </View>
         {categoryTotals.length ? (
           <View style={styles.chartCard}>
@@ -385,9 +404,23 @@ export function HomeWorkspace({
             </View>
           </View>
         ) : (
-          <View style={styles.emptyCard}>
-            <SpendingChart categories={[]} />
-            <Text style={styles.note}>No posted expenses in this period.</Text>
+          <View style={styles.emptySpending}>
+            <View style={styles.emptySpendingIcon}><SpendingEmptyIcon /></View>
+            <View style={styles.emptySpendingCopy}>
+              <Text style={styles.emptyTitle}>No spending yet</Text>
+              <Text style={styles.note}>
+                {dashboard.accounts.length
+                  ? "Add an expense during this period to see your categories here."
+                  : "Add a wallet before tracking expenses."}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={dashboard.accounts.length ? onAddTransaction : onOpenWallet}
+              style={styles.primaryButton}
+            >
+              <Text style={styles.primaryButtonText}>{dashboard.accounts.length ? "Add expense" : "Add a wallet"}</Text>
+            </Pressable>
           </View>
         )}
         {availableCurrencies.length > 1 ? <Text style={styles.note}>Other currencies are totaled separately.</Text> : null}
@@ -429,7 +462,7 @@ export function AllActivityWorkspace({
           <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>All activity</Text>
           <Text style={styles.note}>{dashboard.accounts.length ? "Transactions and transfers across your Wallet." : "Your transactions and transfers will appear here."}</Text>
         </View>
-        <Pressable accessibilityRole="button" onPress={onBack} style={styles.smallAction}>
+        <Pressable accessibilityRole="button" onPress={onBack} style={styles.backAction}>
           <Text style={styles.smallActionText}>Back to Home</Text>
         </Pressable>
       </View>
@@ -538,16 +571,16 @@ const styles = StyleSheet.create({
   headerCopy: { flex: 1, minWidth: 160, gap: 2 },
   title: { color: ink, fontFamily: "system-ui", fontSize: 32, lineHeight: 38, fontWeight: "800" },
   netWorthCard: { gap: 10, padding: 18, borderRadius: 26, backgroundColor: "var(--kuwi-summary)" },
-  netWorthIntro: { minHeight: 92, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  netWorthIntro: { minHeight: 80, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   netWorthCopy: { flex: 1, gap: 4 },
-  netWorthTitle: { color: ink, fontSize: 22, lineHeight: 28, fontWeight: "800" },
-  netWorthNote: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19 },
+  netWorthTitle: { color: ink, fontSize: 24, lineHeight: 30, fontWeight: "800" },
+  netWorthNote: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 20 },
   netWorthTotals: { gap: 10 },
   netWorthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "var(--kuwi-divider)" },
   netWorthCurrencyCopy: { flex: 1, gap: 2 },
   netWorthCurrency: { color: "var(--kuwi-secondary-text)", fontSize: 12, lineHeight: 17, fontWeight: "800", letterSpacing: 0.4 },
-  netWorthAmount: { flexShrink: 1, color: ink, fontSize: 20, lineHeight: 26, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  netWorthDetail: { color: "var(--kuwi-secondary-text)", fontSize: 12, lineHeight: 17 },
+  netWorthAmount: { flexShrink: 1, color: ink, fontSize: 22, lineHeight: 28, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  netWorthDetail: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 18 },
   section: { gap: 12 },
   summary: { gap: 8, padding: 24, borderRadius: 26, backgroundColor: "var(--kuwi-summary)" },
   summaryCompact: { padding: 18 },
@@ -559,7 +592,7 @@ const styles = StyleSheet.create({
   sectionHeading: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 },
   sectionTitle: { color: ink, fontFamily: "system-ui", fontSize: 20, lineHeight: 26, fontWeight: "800" },
   note: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 21 },
-  periods: { flexDirection: "row", padding: 4, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
+  periods: { alignSelf: "flex-start", flexDirection: "row", padding: 4, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
   periodButton: { alignItems: "center", minHeight: 44, justifyContent: "center", paddingVertical: 8, paddingHorizontal: 13, borderRadius: 999 },
   periodSelected: { backgroundColor: "var(--kuwi-surface)" },
   periodText: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 20, fontWeight: "600" },
@@ -580,8 +613,12 @@ const styles = StyleSheet.create({
   categoryName: { flex: 1, color: ink, fontSize: 14, lineHeight: 20 },
   categoryAmount: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "600", fontVariant: ["tabular-nums"] },
   emptyCard: { alignItems: "flex-start", gap: 12, padding: 18, borderRadius: 18, backgroundColor: card },
+  emptySpending: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14, padding: 18, borderRadius: 18, backgroundColor: card },
+  emptySpendingIcon: { width: 48, height: 48, alignItems: "center", justifyContent: "center", borderRadius: 16, backgroundColor: "var(--kuwi-selected)" },
+  emptySpendingCopy: { flex: 1, minWidth: 150, gap: 4 },
   emptyTitle: { color: ink, fontSize: 18, lineHeight: 24, fontWeight: "700" },
-  smallAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
+  smallAction: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
+  backAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
   smallActionText: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "700" },
   activityFilter: { gap: 8 },
   filterLabel: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "700" },
