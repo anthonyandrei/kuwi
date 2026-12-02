@@ -60,11 +60,13 @@ export function TransferWorkspace({
   initialAccount,
   onBack,
   onTransfer,
+  balancesHidden = false,
 }: {
   accounts: Account[];
   initialAccount: Account;
   onBack: () => void;
   onTransfer: (result: CreateTransferResult) => void;
+  balancesHidden?: boolean;
 }) {
   const draftKey = initialAccount.id;
   const savedDraft = transferDrafts.get(draftKey);
@@ -271,7 +273,9 @@ export function TransferWorkspace({
       {selectedSource ? (
         <View style={styles.available}>
           <Text style={styles.label}>{selectedSource.type === "credit" ? "Available credit" : "Available balance"}</Text>
-          <Text style={styles.balance}>{formatMoney(available, sourceCurrency, sourceDigits)}</Text>
+          <Text accessibilityLabel={balancesHidden ? "Available amount hidden" : undefined} style={styles.balance}>
+            {balancesHidden ? "••••••" : formatMoney(available, sourceCurrency, sourceDigits)}
+          </Text>
         </View>
       ) : null}
       {!destinations.length ? (

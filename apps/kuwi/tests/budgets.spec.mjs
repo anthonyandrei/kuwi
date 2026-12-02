@@ -104,7 +104,7 @@ async function openBudgets(page) {
  * @returns {Promise<void>} Resolves after data management opens.
  */
 async function openDataManagement(page) {
-  await page.getByRole("button", { name: "Data management", exact: true }).click();
+  await page.getByRole("button", { name: "Backup and restore", exact: true }).click();
 }
 
 test("main navigation stays available on Budgets", async ({ page }) => {
@@ -141,6 +141,7 @@ test("main navigation stays available on Budgets", async ({ page }) => {
 test("monthly cycle preference changes budget periods and survives backup restore", async ({ page }) => {
   await finishSetup(page);
   await openBudgets(page);
+  await page.getByRole("button", { name: "Budget settings", exact: true }).click();
   await expect(page.getByLabel("Monthly cycle start day")).toHaveValue("1");
   await page.getByLabel("Monthly cycle start day").fill("15");
   await page.getByRole("button", { name: "Save monthly cycle", exact: true }).click();
@@ -161,7 +162,7 @@ test("monthly cycle preference changes budget periods and survives backup restor
   await page.getByRole("button", { name: "Save budget", exact: true }).click();
   await expect(page.getByText(period, { exact: false })).toBeVisible();
 
-  await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
@@ -180,6 +181,7 @@ test("monthly cycle preference changes budget periods and survives backup restor
   await page.getByRole("button", { name: "Replace local data", exact: true }).click();
   await expect(page.getByText("Backup restored.", { exact: true })).toBeVisible();
   await openBudgets(page);
+  await page.getByRole("button", { name: "Budget settings", exact: true }).click();
   await expect(page.getByLabel("Monthly cycle start day")).toHaveValue("15");
   await expect(page.getByText(period, { exact: false })).toBeVisible();
 });
@@ -231,7 +233,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
 
     await openBudgets(page);
     await setFixedBudget(page, "Food", "1000");
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
 
     await page.getByRole("button", { name: "View account Cash", exact: true }).click();
     await page.getByRole("button", { name: "Add expense", exact: true }).click();
@@ -259,13 +261,15 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     await page.getByRole("button", { name: "Save expense", exact: true }).click();
     await page.getByRole("button", { name: "Transaction history", exact: true }).click();
     await expect(page.getByText("Future rent", { exact: true })).toBeVisible();
-    await expect(page.getByText("Planned", { exact: false })).toHaveCount(1);
+    await expect(
+      page.locator('[id^="history-entry-expense"]').filter({ hasText: "Future rent" }),
+    ).toContainText("Planned");
     await expect(page.getByText("₱1,480.00", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Back to account", exact: true }).click();
     await openBudgets(page);
     await expect(page.getByText("2% used")).toBeVisible();
     await expect(page.getByText("₱980.00 remaining")).toBeVisible();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
 
     await page.getByRole("button", { name: "Add wallet", exact: true }).click();
     await page.getByLabel("Account name", { exact: true }).fill("Reserve");
@@ -298,7 +302,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     await page.getByRole("button", { name: "Save budget", exact: true }).click();
     await expect(page.getByText("10% used · ₱45.00 remaining", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
     await page.getByRole("button", { name: "Database troubleshooting", exact: true }).click();
     await page.getByRole("button", { name: "Close database", exact: true }).click();
     await page.evaluate(async () => {
@@ -316,7 +320,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     await expect(page.getByText("2% used")).toBeVisible();
     await expect(page.getByText("10% used · ₱45.00 remaining", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
     const downloadPromise = page.waitForEvent("download");
     await openDataManagement(page);
     await page.getByRole("button", { name: "Export backup", exact: true }).click();
@@ -332,12 +336,16 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     });
     expect(backup.data.budgets[0]).not.toHaveProperty("spent");
 
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
     await openBudgets(page);
     await page.getByRole("button", { name: "Edit Food budget", exact: true }).click();
     await page.getByLabel("Budget amount", { exact: true }).fill("0");
     await page.getByRole("button", { name: "Save budget", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("Use Remove budget to clear");
+    await page.getByRole("button", { name: "Remove budget", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm remove budget", exact: true }).click();
     await expect(page.getByRole("button", { name: "Set Food budget", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
 
     const chooserPromise = page.waitForEvent("filechooser");
     await openDataManagement(page);
@@ -375,7 +383,7 @@ test("failed budget writes roll back and unchanged retries retain one operation"
   await expect(page.getByRole("alert")).toContainText("Simulated budget operation write failure");
 
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
   await openBudgets(page);
   await expect(page.getByRole("button", { name: "Set Food budget", exact: true })).toBeVisible();
 });
@@ -394,7 +402,7 @@ test("a lost save reply reuses its operation ID and creates one saved budget", a
   await page.getByRole("button", { name: "Save budget", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit Food budget", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();

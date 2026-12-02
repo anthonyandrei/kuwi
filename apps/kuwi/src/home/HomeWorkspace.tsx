@@ -88,6 +88,7 @@ type TimelineItem = {
   subtitle: string;
   amount: string;
   planned: boolean;
+  relatedAccountId?: string;
 };
 
 /** Merge finance rows into the most recent twelve dated activity entries.
@@ -99,6 +100,7 @@ function timelineItems(
   transactions: DashboardTransaction[],
   transfers: DashboardTransfer[],
   focusedId?: string,
+  limit = 12,
 ): TimelineItem[] {
   const transactionItems = transactions.map((item): TimelineItem => ({
     id: `${item.kind}:${item.id}`,
@@ -117,6 +119,7 @@ function timelineItems(
     createdAt: item.created_at,
     kind: "transfer",
     accountId: item.from_account_id,
+    relatedAccountId: item.to_account_id,
     title: item.note || "Transfer",
     subtitle: `${item.from_account_name} to ${item.to_account_name}`,
     amount: item.from_currency_code === item.to_currency_code
@@ -126,7 +129,7 @@ function timelineItems(
   }));
   const sorted = [...transactionItems, ...transferItems]
     .sort((left, right) => right.date.localeCompare(left.date) || right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id));
-  const recent = sorted.slice(0, 12);
+  const recent = sorted.slice(0, limit);
   const focusedItem = focusedId ? sorted.find((item) => item.id === focusedId) : undefined;
   if (focusedItem && !recent.some((item) => item.id === focusedItem.id)) recent.push(focusedItem);
   return recent.sort((left, right) => right.date.localeCompare(left.date) || right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id));
@@ -145,12 +148,16 @@ export function HomeWorkspace({
   savedActivity,
   onAddTransaction,
   onOpenWallet,
+  balancesHidden = false,
+  onOpenAllActivity,
 }: {
   dashboard: HomeDashboard;
   onOpenHistory: (accountId: string, transactionId?: string) => void;
   savedActivity: { id: string; message: string } | null;
   onAddTransaction: () => void;
   onOpenWallet: () => void;
+  balancesHidden?: boolean;
+  onOpenAllActivity: () => void;
 }) {
   const width = useWindowDimensions().width;
   const compact = width < 360;
@@ -241,11 +248,11 @@ export function HomeWorkspace({
               <View key={code} style={styles.netWorthRow}>
                 <View style={styles.netWorthCurrencyCopy}>
                   <Text style={styles.netWorthCurrency}>{code}</Text>
-                  <Text style={styles.netWorthDetail}>You have {formattedMoney(total.have, code, dashboard.accounts.find((account) => account.currency_code === code)?.decimal_places ?? 2)}</Text>
-                  {total.owe > 0 ? <Text style={styles.netWorthDetail}>You owe {formattedMoney(total.owe, code, dashboard.accounts.find((account) => account.currency_code === code)?.decimal_places ?? 2)}</Text> : null}
+                  <Text style={styles.netWorthDetail}>You have {balancesHidden ? "••••••" : formattedMoney(total.have, code, dashboard.accounts.find((account) => account.currency_code === code)?.decimal_places ?? 2)}</Text>
+                  {total.owe > 0 ? <Text style={styles.netWorthDetail}>You owe {balancesHidden ? "••••••" : formattedMoney(total.owe, code, dashboard.accounts.find((account) => account.currency_code === code)?.decimal_places ?? 2)}</Text> : null}
                 </View>
-                <Text style={styles.netWorthAmount}>
-                  {formattedMoney(total.have - total.owe, code, dashboard.accounts.find((account) => account.currency_code === code)?.decimal_places ?? 2)}
+                <Text accessibilityLabel={balancesHidden ? `${code} net worth hidden` : undefined} style={styles.netWorthAmount}>
+                  {balancesHidden ? "••••••" : formattedMoney(total.have - total.owe, code, dashboard.accounts.find((account) => account.currency_code === code)?.decimal_places ?? 2)}
                 </Text>
               </View>
             ))}
@@ -260,11 +267,9 @@ export function HomeWorkspace({
       <View style={[styles.section, wide && styles.overviewItem]}>
         <View style={styles.sectionHeading}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Recent activity</Text>
-          {selectedAccount ? (
-            <Pressable accessibilityRole="button" onPress={() => onOpenHistory(selectedAccount.id)} style={styles.smallAction}>
-              <Text style={styles.smallActionText}>History for {selectedAccount.name}</Text>
-            </Pressable>
-          ) : null}
+          <Pressable accessibilityRole="button" onPress={onOpenAllActivity} style={styles.smallAction}>
+            <Text style={styles.smallActionText}>All activity</Text>
+          </Pressable>
         </View>
         {savedActivity ? <Text accessibilityRole="status" style={styles.saveAnnouncement}>{savedActivity.message}</Text> : null}
         {!anyActivity ? (
@@ -391,6 +396,139 @@ export function HomeWorkspace({
   );
 }
 
+/** Show every transaction and transfer with account and posting filters.
+ * @param dashboard - Complete finance history and the accounts it references.
+ * @param onOpenHistory - Opens the matching account history focused on this row.
+ * @param onBack - Returns to Home.
+ */
+export function AllActivityWorkspace({
+  dashboard,
+  onOpenHistory,
+  onBack,
+}: {
+  dashboard: HomeDashboard;
+  onOpenHistory: (accountId: string, transactionId?: string) => void;
+  onBack: () => void;
+}) {
+  const [accountId, setAccountId] = useState("all");
+  const [status, setStatus] = useState<"all" | "planned" | "posted">("all");
+  const activity = useMemo(
+    () => timelineItems(dashboard.transactions, dashboard.transfers, undefined, Number.POSITIVE_INFINITY)
+      .filter((item) => accountId === "all" || item.accountId === accountId || item.relatedAccountId === accountId)
+      .filter((item) => status === "all" || (status === "planned" ? item.planned : !item.planned)),
+    [dashboard.transactions, dashboard.transfers, accountId, status],
+  );
+  const accountName = dashboard.accounts.find((account) => account.id === accountId)?.name;
+  const dateGroups = new Map<string, TimelineItem[]>();
+  for (const item of activity) dateGroups.set(item.date, [...(dateGroups.get(item.date) ?? []), item]);
+
+  return (
+    <View style={styles.workspace}>
+      <View style={styles.header}>
+        <View style={styles.headerCopy}>
+          <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>All activity</Text>
+          <Text style={styles.note}>{dashboard.accounts.length ? "Transactions and transfers across your Wallet." : "Your transactions and transfers will appear here."}</Text>
+        </View>
+        <Pressable accessibilityRole="button" onPress={onBack} style={styles.smallAction}>
+          <Text style={styles.smallActionText}>Back to Home</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.activityFilter}>
+        <Text style={styles.filterLabel}>Wallet</Text>
+        <View accessibilityRole="group" accessibilityLabel="Filter by account" style={styles.filterOptions}>
+          {[
+            { id: "all", name: "All wallets" },
+            ...dashboard.accounts.map((account) => ({ id: account.id, name: account.name })),
+          ].map((account) => (
+            <Pressable
+              key={account.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: accountId === account.id }}
+              aria-pressed={accountId === account.id}
+              onPress={() => setAccountId(account.id)}
+              style={[styles.filterOption, accountId === account.id && styles.filterSelected]}
+            >
+              <Text style={[styles.filterText, accountId === account.id && styles.filterTextSelected]}>
+                {account.name}{accountId === account.id ? "  ✓" : ""}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.activityFilter}>
+        <Text style={styles.filterLabel}>Status</Text>
+        <View accessibilityRole="group" accessibilityLabel="Filter by status" style={styles.filterOptions}>
+          {([
+            ["all", "All activity"],
+            ["planned", "Planned"],
+            ["posted", "Posted"],
+          ] as const).map(([value, label]) => (
+            <Pressable
+              key={value}
+              accessibilityRole="button"
+              accessibilityState={{ selected: status === value }}
+              aria-pressed={status === value}
+              onPress={() => setStatus(value)}
+              style={[styles.filterOption, status === value && styles.filterSelected]}
+            >
+              <Text style={[styles.filterText, status === value && styles.filterTextSelected]}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
+      <Text accessibilityRole="status" style={styles.note}>
+        {activity.length} {activity.length === 1 ? "entry" : "entries"}{accountName ? ` · ${accountName}` : ""}
+      </Text>
+      {activity.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyTitle}>{status === "planned" ? "No planned entries" : accountId !== "all" ? `No activity in ${accountName}` : "No activity yet"}</Text>
+          <Text style={styles.note}>
+            {status === "planned" ? "Future dated entries will appear here until you log them." : "Try another wallet or status filter."}
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.timeline}>
+          {[...dateGroups].map(([date, items]) => (
+            <View key={date} style={styles.timelineDay}>
+              <Text style={styles.dateHeading}>{dateLabel(date)}</Text>
+              {items.map((item) => {
+                const relatedAccount = accountId !== "all" && item.relatedAccountId === accountId
+                  ? accountId
+                  : item.accountId;
+                return (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.planned ? "Planned" : "Posted"} ${item.kind}, ${item.title}, ${item.amount}, ${item.subtitle}, ${dateLabel(item.date)}`}
+                    onPress={() => onOpenHistory(relatedAccount, item.id)}
+                    style={styles.timelineItem}
+                  >
+                    <View style={styles.timelineMark}>
+                      <View style={[styles.timelineDot, item.kind === "income" ? styles.incomeDot : item.kind === "transfer" ? styles.transferDot : styles.expenseDot]} />
+                      <View style={styles.timelineLine} />
+                    </View>
+                    <View style={styles.timelineCopy}>
+                      <View style={styles.timelineHeading}>
+                        <Text style={styles.timelineTitle}>{item.title}</Text>
+                        <Text style={[styles.timelineAmount, item.kind === "income" && styles.incomeAmount]}>{item.amount}</Text>
+                      </View>
+                      <Text style={styles.note} numberOfLines={2}>{item.subtitle}</Text>
+                      <Text style={item.planned ? styles.plannedLabel : styles.postedLabel}>{item.planned ? "Planned" : "Posted"}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   workspace: { gap: 22 },
   overview: { gap: 20 },
@@ -445,6 +583,13 @@ const styles = StyleSheet.create({
   emptyTitle: { color: ink, fontSize: 18, lineHeight: 24, fontWeight: "700" },
   smallAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
   smallActionText: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "700" },
+  activityFilter: { gap: 8 },
+  filterLabel: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "700" },
+  filterOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  filterOption: { minHeight: 42, justifyContent: "center", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: card },
+  filterSelected: { backgroundColor: "var(--kuwi-selected)" },
+  filterText: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 20, fontWeight: "600" },
+  filterTextSelected: { color: ink },
   timeline: { gap: 18 },
   timelineDay: { gap: 4 },
   dateHeading: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19, fontWeight: "700", paddingTop: 6 },

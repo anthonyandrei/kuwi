@@ -94,7 +94,13 @@ export default function Html({ children }: PropsWithChildren) {
           @media (prefers-reduced-transparency: reduce) { #main-navigation-pill { background: var(--kuwi-surface); } }
           #quick-entry-app-frame { height: 100vh; height: 100dvh; overflow: hidden; }
           /* RN Web transforms ScrollView, which would otherwise trap the fixed Save action. */
-          #quick-entry-app-frame > #main-scroll { margin-bottom: calc(70px + env(safe-area-inset-bottom, 0px)); transform: none !important; }
+          #quick-entry-app-frame > #main-scroll {
+            flex: 0 1 auto !important;
+            height: calc(100dvh - 86px - env(safe-area-inset-bottom, 0px)) !important;
+            max-height: calc(100dvh - 86px - env(safe-area-inset-bottom, 0px)) !important;
+            margin-bottom: 0 !important;
+            transform: none !important;
+          }
           #quick-entry-save {
             position: fixed;
             z-index: 10;

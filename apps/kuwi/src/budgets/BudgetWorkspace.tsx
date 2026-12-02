@@ -129,6 +129,8 @@ export function BudgetWorkspace({
   const [saving, setSaving] = useState(false);
   const [cycleDay, setCycleDay] = useState(savedDraft?.cycleDay ?? String(initialState.monthlyCycleStartDay));
   const [savingCycleDay, setSavingCycleDay] = useState(false);
+  const [cycleSettingsOpen, setCycleSettingsOpen] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const [operationAttempt, setOperationAttempt] = useState<{ key: string; id: string } | null>(null);
 
   useEffect(() => {
@@ -155,6 +157,7 @@ export function BudgetWorkspace({
       biweeklyEndDate: current?.biweekly_end_date ?? addDays(biweeklyStartDate, 13),
     });
     setError("");
+    setConfirmingClear(false);
     setOperationAttempt(null);
   }
 
@@ -205,19 +208,25 @@ export function BudgetWorkspace({
    * Invalid input or storage failure remains visible in the editor; unchanged retries keep their ID.
    * @returns Resolves after success or after displaying a validation/storage error.
    */
-  async function saveBudget() {
+  async function saveBudget(remove = false) {
     if (!form || !state.preferredCurrency) return;
-    const parsed = form.type === "fixed"
+    const parsed = remove ? 0 : form.type === "fixed"
       ? parseAmount(form.amount, state.preferredCurrency)
       : parsePercentage(form.amount);
-    if (parsed === null) {
+    if (!remove && parsed === null) {
       setError(form.type === "fixed"
         ? "Enter a valid amount with the selected currency's precision."
         : "Enter a valid percentage with up to two decimal places.");
       requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[aria-label="Budget amount"], [aria-label="Budget percentage"]')?.focus());
       return;
     }
-    if (form.interval === "bi-weekly" &&
+    if (!remove && parsed === 0) {
+      setError(state.budgets.some((budget) => budget.category_id === form.categoryId)
+        ? "Use Remove budget to clear this category limit."
+        : "Budget amounts must be greater than zero.");
+      return;
+    }
+    if (!remove && form.interval === "bi-weekly" &&
       (!isDateOnly(form.biweeklyStartDate) ||
         !isDateOnly(form.biweeklyEndDate) ||
         form.biweeklyEndDate < form.biweeklyStartDate)) {
@@ -227,17 +236,26 @@ export function BudgetWorkspace({
       }
       return;
     }
-    const input: Omit<SaveBudgetInput, "operationId"> = {
-      categoryId: form.categoryId,
-      type: form.type,
-      amountMilli: form.type === "fixed" ? parsed : 0,
-      percentageBasisPoints: form.type === "percentage" ? parsed : null,
-      interval: form.interval,
-      rolloverEnabled: form.type === "fixed" && form.rolloverEnabled,
-      ...(form.interval === "bi-weekly"
-        ? { biweeklyStartDate: form.biweeklyStartDate, biweeklyEndDate: form.biweeklyEndDate }
-        : {}),
-    };
+    const input: Omit<SaveBudgetInput, "operationId"> = remove
+      ? {
+          categoryId: form.categoryId,
+          type: "fixed",
+          amountMilli: 0,
+          percentageBasisPoints: null,
+          interval: "monthly",
+          rolloverEnabled: false,
+        }
+      : {
+          categoryId: form.categoryId,
+          type: form.type,
+          amountMilli: form.type === "fixed" ? parsed! : 0,
+          percentageBasisPoints: form.type === "percentage" ? parsed! : null,
+          interval: form.interval,
+          rolloverEnabled: form.type === "fixed" && form.rolloverEnabled,
+          ...(form.interval === "bi-weekly"
+            ? { biweeklyStartDate: form.biweeklyStartDate, biweeklyEndDate: form.biweeklyEndDate }
+            : {}),
+        };
     const key = JSON.stringify(input);
     const operationId = operationIdFor(key);
     setSaving(true);
@@ -251,6 +269,7 @@ export function BudgetWorkspace({
       onStateChange(result.state);
       setOperationAttempt(null);
       setForm(null);
+      setConfirmingClear(false);
       budgetDrafts.delete(draftKey);
     } catch (failure) {
       setError((failure as Error).message);
@@ -306,30 +325,23 @@ export function BudgetWorkspace({
       <Text style={secondary ? styles.secondaryButtonText : styles.buttonText}>{label}</Text>
     </Pressable>
   );
+  const budgetCategoryIds = new Set(state.budgets.map((budget) => budget.category_id));
+  const orderedCategories = [...state.categories].sort((left, right) =>
+    Number(budgetCategoryIds.has(right.id)) - Number(budgetCategoryIds.has(left.id)),
+  );
 
   return (
     <View style={styles.content}>
       <Pressable accessibilityRole="button" onPress={onBack} style={styles.back}>
-        <Text style={styles.backText}>‹ Back to accounts</Text>
+        <Text style={styles.backText}>‹ Back to Wallet</Text>
       </Pressable>
       <Text accessibilityRole="header" nativeID="route-heading" style={styles.heading}>Budgets</Text>
       <Text style={styles.note}>Category limits apply across all accounts.</Text>
       <Text style={styles.note}>Budget currency: {state.preferredCurrency ?? "unavailable"}</Text>
-      <View style={styles.cyclePreference}>
-        <Text style={styles.label}>Monthly cycle starts on day</Text>
-        <TextInput
-          accessibilityLabel="Monthly cycle start day"
-          keyboardType="number-pad"
-          value={cycleDay}
-          onChangeText={setCycleDay}
-          style={styles.cycleInput}
-        />
-        {button(savingCycleDay ? "Saving…" : "Save monthly cycle", () => void saveCycleDay(), savingCycleDay)}
-      </View>
       {error && !form ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {state.budgets.length ? (
         <View style={styles.summary}>
-          <Text style={styles.label}>Current budgets</Text>
+          <Text style={styles.label}>Budget progress</Text>
           {state.summary?.available ? (
             <Text style={styles.summaryAmount}>
               {formatMoney(state.summary.spent ?? 0, state.preferredCurrency ?? "PHP")} of {formatMoney(state.summary.limit ?? 0, state.preferredCurrency ?? "PHP")}
@@ -357,7 +369,7 @@ export function BudgetWorkspace({
                 aria-checked={form.type === type}
                 accessibilityLabel={type === "fixed" ? "Fixed amount" : "Percentage of income"}
                 accessibilityState={{ checked: form.type === type }}
-                onPress={() => setForm({ ...form, type, amount: "0", rolloverEnabled: type === "fixed" && form.rolloverEnabled })}
+                onPress={() => { setConfirmingClear(false); setForm({ ...form, type, amount: "1", rolloverEnabled: type === "fixed" && form.rolloverEnabled }); }}
                 style={[styles.option, form.type === type && styles.optionSelected]}
               >
                 <Text style={styles.label}>{type === "fixed" ? "Fixed amount" : "% of income"}{form.type === type ? "  ✓" : ""}</Text>
@@ -378,7 +390,11 @@ export function BudgetWorkspace({
           {error.startsWith("Enter a valid amount") || error.startsWith("Enter a valid percentage") ? (
             <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
           ) : null}
-          <Text style={styles.note}>Saving zero clears this category budget.</Text>
+          <Text style={styles.note}>
+            {budgetCategoryIds.has(form.categoryId)
+              ? `Enter a ${form.type === "fixed" ? "budget amount" : "percentage"} above zero. To remove this limit, use Remove budget.`
+              : `Enter a ${form.type === "fixed" ? "budget amount" : "percentage"} above zero.`}
+          </Text>
           <Text style={styles.label}>Budget period</Text>
           <View style={styles.periods}>
             {periods.map(([interval, label]) => (
@@ -439,11 +455,20 @@ export function BudgetWorkspace({
           ) : null}
           {error && error !== "Choose a valid bi-weekly start and end date." && !error.startsWith("Enter a valid amount") && !error.startsWith("Enter a valid percentage") ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           {button(saving ? "Saving…" : "Save budget", () => void saveBudget(), saving)}
+          {budgetCategoryIds.has(form.categoryId) ? confirmingClear ? (
+            <View style={styles.clearConfirmation}>
+              <Text style={styles.note}>Remove this category limit?</Text>
+              <View style={styles.clearActions}>
+                {button(saving ? "Removing…" : "Confirm remove budget", () => void saveBudget(true), saving)}
+                {button("Keep budget", () => setConfirmingClear(false), saving, true)}
+              </View>
+            </View>
+          ) : button("Remove budget", () => { setError(""); setConfirmingClear(true); }, saving, true) : null}
           {button("Cancel", cancelEdit, saving, true)}
         </View>
       ) : (
         <View style={styles.categories}>
-          {state.categories.map((category) => {
+          {orderedCategories.map((category) => {
             const budget = state.budgets.find((candidate) => candidate.category_id === category.id);
             return (
               <View key={category.id} style={styles.category}>
@@ -480,7 +505,33 @@ export function BudgetWorkspace({
           })}
         </View>
       )}
-      {form ? null : button("Back to accounts", onBack, false, true)}
+      <View style={styles.settings}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Budget settings"
+          aria-expanded={cycleSettingsOpen}
+          onPress={() => setCycleSettingsOpen(!cycleSettingsOpen)}
+          style={styles.settingsToggle}
+        >
+          <Text style={styles.label}>Budget settings</Text>
+          <Text style={styles.settingsHint}>{cycleSettingsOpen ? "Hide" : "Monthly cycle"}</Text>
+        </Pressable>
+        {cycleSettingsOpen ? (
+          <View style={styles.cyclePreference}>
+            <Text style={styles.note}>Monthly budget periods start on this day.</Text>
+            <Text style={styles.label}>Monthly cycle starts on day</Text>
+            <TextInput
+              accessibilityLabel="Monthly cycle start day"
+              keyboardType="number-pad"
+              value={cycleDay}
+              onChangeText={setCycleDay}
+              style={styles.cycleInput}
+            />
+            {button(savingCycleDay ? "Saving…" : "Save monthly cycle", () => void saveCycleDay(), savingCycleDay)}
+          </View>
+        ) : null}
+      </View>
+      {form ? null : button("Back to Wallet", onBack, false, true)}
     </View>
   );
 }
@@ -493,7 +544,10 @@ const styles = StyleSheet.create({
   note: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19 },
   summaryAmount: { color: ink, fontSize: 20, fontWeight: "700", fontVariant: ["tabular-nums"] },
   summary: { gap: 6, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
-  cyclePreference: { gap: 9, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
+  settings: { gap: 8, paddingTop: 4 },
+  settingsToggle: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
+  settingsHint: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19 },
+  cyclePreference: { gap: 9, paddingVertical: 12 },
   cycleInput: { width: 112, minHeight: 44, padding: 12, borderWidth: 1, borderColor: "var(--kuwi-input-border)", borderRadius: 12, fontSize: 17, color: ink, backgroundColor: "var(--kuwi-surface)" },
   categories: { gap: 14 },
   category: { gap: 8, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
@@ -502,6 +556,8 @@ const styles = StyleSheet.create({
   track: { height: 8, backgroundColor: "var(--kuwi-selected)", borderRadius: 8, overflow: "hidden" },
   fill: { height: "100%", backgroundColor: sage, borderRadius: 8 },
   form: { gap: 13 },
+  clearConfirmation: { gap: 9, padding: 12, borderRadius: 12, backgroundColor: "var(--kuwi-selected)" },
+  clearActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   options: { flexDirection: "row", gap: 8 },
   option: { flex: 1, alignItems: "center", minHeight: 44, padding: 12, borderRadius: 11, borderWidth: 1, borderColor: "var(--kuwi-input-border)", backgroundColor: "var(--kuwi-surface)" },
   optionSelected: { borderColor: sage, borderWidth: 2, backgroundColor: "var(--kuwi-selected)" },

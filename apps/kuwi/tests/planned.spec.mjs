@@ -218,7 +218,7 @@ ${dateHelper.replace("function localDate() {", "function localDate() {\n  if (__
  * @returns {Promise<void>} Resolves after data management opens.
  */
 async function openDataManagement(page) {
-  await page.getByRole("button", { name: "Data management", exact: true }).click();
+  await page.getByRole("button", { name: "Backup and restore", exact: true }).click();
 }
 
 /** Freeze the page clock at local noon for one controlled date-only journey.
@@ -286,12 +286,14 @@ test("future entries remain planned across offline reopening and log on explicit
   await page.getByRole("button", { name: "Add expense", exact: true }).click();
   await page.getByLabel("Expense amount", { exact: true }).fill("125");
   await page.getByLabel("Expense date", { exact: true }).fill("2026-11-08");
+  await expect(page.getByText("A future-dated expense stays planned and does not change the balance until you log it.", { exact: true })).toBeVisible();
   await page.getByLabel("Expense note", { exact: true }).fill("Planned rent");
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
 
   await page.getByRole("button", { name: "Add income", exact: true }).click();
   await page.getByLabel("Income amount", { exact: true }).fill("150");
   await page.getByLabel("Income date", { exact: true }).fill("2026-11-08");
+  await expect(page.getByText("A future-dated income stays planned and does not change the balance until you log it.", { exact: true })).toBeVisible();
   await page.getByLabel("Income note", { exact: true }).fill("Planned pay");
   await page.getByRole("button", { name: "Save income", exact: true }).click();
   await page.getByRole("button", { name: "Add expense", exact: true }).click();
@@ -333,7 +335,7 @@ test("future entries remain planned across offline reopening and log on explicit
   await expect(page.getByText("₱997.00", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Back to account", exact: true }).click();
-  await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
@@ -412,7 +414,9 @@ test("a future expense retry after its due date keeps the original planned inten
   await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Retry across due date", { exact: true })).toBeVisible();
-  await expect(page.getByText("Planned", { exact: false })).toBeVisible();
+  await expect(
+    page.locator('[id^="history-entry-expense"]').filter({ hasText: "Retry across due date" }),
+  ).toContainText("Planned");
   await expect(page.getByRole("button", { name: "Log Retry across due date", exact: true })).toBeVisible();
 });
 
@@ -624,7 +628,9 @@ test("a planned entry stays unposted when reopened on its due date and after an 
   await setWorkerDate(page, "2026-11-08");
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
-  await expect(page.getByText("Planned", { exact: false })).toBeVisible();
+  await expect(
+    page.locator('[id^="history-entry-expense"]').filter({ hasText: "Due today plan" }),
+  ).toContainText("Planned");
   await page.getByRole("button", { name: "Edit Due today plan", exact: true }).click();
   await page.getByLabel("Expense note", { exact: true }).fill("Due day edit");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
@@ -661,7 +667,7 @@ test("a populated v7 database migrates to planned transactions with receipts int
   await expect(page.getByText("Legacy coffee", { exact: true })).toBeVisible();
   await expect(page.getByText("Legacy pay", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Back to account", exact: true }).click();
-  await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
@@ -723,7 +729,7 @@ test("a populated planned v8 store gains currency columns without losing planned
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Legacy coffee", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Back to account", exact: true }).click();
-  await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
@@ -774,7 +780,7 @@ test("a failed v10 migration preserves populated v9 finance data for a later ret
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Legacy coffee", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Back to account", exact: true }).click();
-  await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
@@ -905,4 +911,44 @@ test("planned logging rolls back and a retry or lost reply posts once", async ({
   await page.getByRole("button", { name: "Confirm log expense", exact: true }).click();
   await expect(page.getByText("₱1,122.00", { exact: true })).toBeVisible();
   await expect(page.getByText("₱25.00", { exact: true })).toBeVisible();
+});
+
+test("history filters posted and planned entries across the account selector", async ({ page, storageFault }) => {
+  storageFault.today = "2026-11-07";
+  await finishSetup(page);
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
+  await page.getByLabel("Account name", { exact: true }).fill("Reserve");
+  await page.getByRole("button", { name: "Save account", exact: true }).click();
+
+  async function addExpense(note, date) {
+    await page.getByRole("button", { name: "Add expense", exact: true }).click();
+    await page.getByLabel("Expense amount", { exact: true }).fill("25");
+    if (date) await page.getByLabel("Expense date", { exact: true }).fill(date);
+    await page.getByLabel("Expense note", { exact: true }).fill(note);
+    await page.getByRole("button", { name: "Save expense", exact: true }).click();
+  }
+
+  await page.getByRole("button", { name: "View account Cash", exact: true }).click();
+  await addExpense("Cash posted", "2026-11-07");
+  await addExpense("Cash plan", "2026-11-08");
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "View account Reserve", exact: true }).click();
+  await addExpense("Reserve posted", "2026-11-07");
+  await addExpense("Reserve plan", "2026-11-08");
+  await page.getByRole("button", { name: "Transaction history", exact: true }).click();
+
+  await page.getByRole("button", { name: "Posted activity", exact: true }).click();
+  await expect(page.getByText("Reserve posted", { exact: true })).toBeVisible();
+  await expect(page.getByText("Reserve plan", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Planned activity", exact: true }).click();
+  await expect(page.getByText("Reserve plan", { exact: true })).toBeVisible();
+  await expect(page.getByText("Reserve posted", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "History account Cash · PHP", exact: true }).click();
+  await page.getByRole("button", { name: "Planned activity", exact: true }).click();
+  await expect(page.getByText("Cash plan", { exact: true })).toBeVisible();
+  await expect(page.getByText("Reserve plan", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Posted activity", exact: true }).click();
+  await expect(page.getByText("Cash posted", { exact: true })).toBeVisible();
+  await expect(page.getByText("Cash plan", { exact: true })).toHaveCount(0);
 });

@@ -78,7 +78,7 @@ async function finishSetup(page) {
  * @returns {Promise<void>} Resolves after the browser hands the file to the app.
  */
 async function restoreFile(page, file) {
-  const dataManagement = page.getByRole("button", { name: "Data management", exact: true });
+  const dataManagement = page.getByRole("button", { name: "Backup and restore", exact: true });
   if (await dataManagement.isVisible()) await dataManagement.click();
   const chooserPromise = page.waitForEvent("filechooser", { timeout: 5000 });
   await page.getByRole("button", { name: "Restore backup", exact: true }).click();
@@ -91,7 +91,7 @@ async function restoreFile(page, file) {
 }
 
 async function openDataManagement(page) {
-  const button = page.getByRole("button", { name: "Data management", exact: true });
+  const button = page.getByRole("button", { name: "Backup and restore", exact: true });
   if (await button.isVisible()) await button.click();
 }
 
@@ -124,12 +124,12 @@ test("workspace URLs follow browser history and keep an unfinished entry draft",
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(page).toHaveURL(/view=account/);
     await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
-    await page.getByRole("button", { name: "Data management", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+    await page.getByRole("button", { name: "Backup and restore", exact: true }).click();
     await expect(page).toHaveURL(/view=data-management/);
     await page.reload();
     await expect(page).toHaveURL(/view=data-management/);
-    await expect(page.getByRole("heading", { name: "Data management" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Backup and restore" })).toBeVisible();
     await page.goto("/?view=account&accountId=missing-account");
     await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
     await expect(page).toHaveURL(/view=accounts/);
@@ -232,18 +232,18 @@ test("selecting a backup reviews it before local data can be replaced", async ({
     const page = await context.newPage();
     await finishSetup(page);
     const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Data management", exact: true }).click();
+    await page.getByRole("button", { name: "Backup and restore", exact: true }).click();
     await page.getByRole("button", { name: "Export backup", exact: true }).click();
     const download = await downloadPromise;
     const backup = await (await import("node:fs/promises")).readFile(await download.path());
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
 
     await page.getByRole("button", { name: "Add wallet", exact: true }).click();
     await page.getByLabel("Account name", { exact: true }).fill("Reserve");
     await page.getByRole("button", { name: "Save account", exact: true }).click();
     await expect(page.getByText("Reserve", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Data management", exact: true }).click();
+    await page.getByRole("button", { name: "Backup and restore", exact: true }).click();
     const chooserPromise = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Restore backup", exact: true }).click();
     const chooser = await chooserPromise;
@@ -254,7 +254,7 @@ test("selecting a backup reviews it before local data can be replaced", async ({
     await expect(page.getByText(/Exported/)).toBeVisible();
     await expect(page.getByText(/replacing this browser's local data/i)).toBeVisible();
     await page.getByRole("button", { name: "Cancel restore", exact: true }).click();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
 
     await expect(page.getByText("Reserve", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
@@ -345,7 +345,7 @@ test("backup round trip rejects bad files and reopens offline with the restored 
     await page.getByRole("button", { name: "Food", exact: true }).click();
     await page.getByRole("button", { name: "Save expense", exact: true }).click();
     await expect(page.getByText("₱988.00", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
     await page.getByRole("button", { name: "View account Cash", exact: true }).click();
     await page.getByRole("button", { name: "Add income", exact: true }).click();
     await page.getByLabel("Income amount", { exact: true }).fill("25");
@@ -373,7 +373,7 @@ test("backup round trip rejects bad files and reopens offline with the restored 
     await expect(page.getByRole("status")).toContainText("Transaction deleted");
     await expect(page.getByText("₱1,012.00", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Back to account", exact: true }).click();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
     await page.getByRole("button", { name: "Add wallet", exact: true }).click();
     await page.getByLabel("Account name", { exact: true }).fill("Reserve");
     await page.getByRole("button", { name: "Save account", exact: true }).click();
@@ -385,7 +385,7 @@ test("backup round trip rejects bad files and reopens offline with the restored 
     await page.getByLabel("Transfer note", { exact: true }).fill("Reserve move");
     await page.getByRole("button", { name: "Save transfer", exact: true }).click();
     await expect(page.getByText("₱909.75", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
 
     const downloadPromise = page.waitForEvent("download");
     await openDataManagement(page);
@@ -526,7 +526,7 @@ test("backup round trip rejects bad files and reopens offline with the restored 
     await page.getByLabel("Expense note", { exact: true }).fill("Water");
     await page.getByRole("button", { name: "Save expense", exact: true }).click();
     await expect(page.getByText("₱904.75", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
 
     await restoreFile(page, {
       name: "not-json.json",
@@ -737,7 +737,7 @@ test("backup round trip rejects bad files and reopens offline with the restored 
     await expect(page.getByText("Bank transfer fee to Reserve", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Salary", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Back to account", exact: true }).click();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
 
     await restoreFile(page, {
       name: "my-ledger.json",
@@ -762,7 +762,7 @@ test("backup round trip rejects bad files and reopens offline with the restored 
     await page.getByRole("button", { name: "Back to account", exact: true }).click();
 
     const restoredDownloadPromise = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
     await openDataManagement(page);
     await page.getByRole("button", { name: "Export backup", exact: true }).click();
     const restoredDownload = await restoredDownloadPromise;
@@ -830,7 +830,7 @@ test("restore rejects invalid cross-currency amounts and missing transfer receip
     await page.getByLabel("Transfer fee (optional)", { exact: true }).fill("1");
     await page.getByRole("button", { name: "Save transfer", exact: true }).click();
     await expect(page.getByText("₱899.00", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
 
     const downloadPromise = page.waitForEvent("download");
     await openDataManagement(page);
@@ -892,7 +892,7 @@ test("a failed restore keeps saved transactions and their edit receipts", async 
     await expect(page.getByRole("status")).toContainText("Transaction updated");
     await expect(page.getByText("₱988.00", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Back to account", exact: true }).click();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
 
     const downloadPromise = page.waitForEvent("download");
     await openDataManagement(page);
@@ -906,13 +906,13 @@ test("a failed restore keeps saved transactions and their edit receipts", async 
     });
     await expect(page.getByRole("alert")).toContainText("Simulated restore write failure");
     await page.getByRole("button", { name: "Cancel restore", exact: true }).click();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
     await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱988.00");
     await page.getByRole("button", { name: "View account Cash", exact: true }).click();
     await page.getByRole("button", { name: "Transaction history", exact: true }).click();
     await expect(page.getByText("Corrected coffee", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Back to account", exact: true }).click();
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
     const preservedDownloadPromise = page.waitForEvent("download");
     await openDataManagement(page);
     await page.getByRole("button", { name: "Export backup", exact: true }).click();
@@ -923,7 +923,7 @@ test("a failed restore keeps saved transactions and their edit receipts", async 
       transaction_id: preservedBackup.data.expenses[0].id,
       operation_type: "edit",
     });
-    await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
 
     await page.getByRole("button", { name: "View account Cash", exact: true }).click();
     await page.getByRole("button", { name: "Add expense", exact: true }).click();

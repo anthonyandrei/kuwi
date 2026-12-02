@@ -53,6 +53,7 @@ function formatMoney(minor: number, currency: string, digits: number): string {
  * @param onSaved - Report the saved Home activity row after a quick entry.
  * @param activeRoute - Current URL view used to reopen transaction editing after browser navigation.
  * @param activeTransactionId - Transaction selected by a `transaction-edit` URL.
+ * @param balancesHidden - Whether account balance values should be masked in this workspace.
  * @param onNavigate - Push an edit or history location while retaining the selected account.
  * @returns The form or combined transaction history; new-form drafts remain available during same-session navigation.
  */
@@ -67,6 +68,8 @@ export function TransactionWorkspace({
   onModeChange,
   activeRoute,
   activeTransactionId,
+  balancesHidden = false,
+  historyBackLabel = "Back to account",
   onNavigate,
 }: {
   mode: "expense" | "income" | "history";
@@ -79,9 +82,12 @@ export function TransactionWorkspace({
   onModeChange?: (mode: "expense" | "income", accountId: string) => void;
   activeRoute?: string;
   activeTransactionId?: string;
+  balancesHidden?: boolean;
+  historyBackLabel?: string;
   onNavigate?: (view: string, accountId: string, transactionId?: string) => void;
 }) {
   const [quickMode, setQuickMode] = useState<"expense" | "income">(mode === "income" ? "income" : "expense");
+  const [historyFilter, setHistoryFilter] = useState<"all" | "posted" | "planned">("all");
   const activeMode = quickEntry ? quickMode : mode;
   const draftKey = `${ledger.account.id}:${quickEntry ? "quick-entry" : mode}`;
   const savedDraft = transactionDrafts.get(draftKey);
@@ -110,6 +116,9 @@ export function TransactionWorkspace({
   const activeAccount = ledger.accounts.find((candidate) => candidate.id === accountId) ?? account;
   const currency = activeAccount.currency_code;
   const today = getLocalDate();
+  const loggingIncomeAccount = loggingIncome
+    ? ledger.accounts.find((candidate) => candidate.id === loggingIncome.account_id) ?? account
+    : null;
 
   useEffect(() => {
     if (!editing) transactionDrafts.set(draftKey, { amount, note, date, categoryId, accountId });
@@ -364,6 +373,11 @@ export function TransactionWorkspace({
   });
 
   const isIncome = (editing?.kind ?? activeMode) === "income";
+  const plannedNotice = date > today || editing?.planned === 1
+    ? editing?.planned === 1
+      ? "This entry is still planned. Its balance will change only when you log it."
+      : `A future-dated ${isIncome ? "income" : "expense"} stays planned and does not change the balance until you log it.`
+    : null;
   const originalAccount = editing
     ? ledger.accounts.find((candidate) => candidate.id === editing.account_id) ?? account
     : account;
@@ -372,55 +386,110 @@ export function TransactionWorkspace({
     (!isIncome || ["debit", "credit"].includes(candidate.type)),
   );
 
-  if (activeMode === "history" && !editing)
+  if (activeMode === "history" && !editing) {
+    const historyTransactions = ledger.transactions.filter((transaction) =>
+      historyFilter === "all" || (historyFilter === "planned" ? Boolean(transaction.planned) : !transaction.planned),
+    );
+    const historyItems = [
+      ...historyTransactions.map((transaction) => ({
+        kind: "transaction" as const,
+        id: transaction.id,
+        date: transaction.date,
+        createdAt: transaction.created_at,
+        transaction,
+      })),
+      ...(historyFilter === "planned" ? [] : ledger.transfers.map((transfer) => ({
+        kind: "transfer" as const,
+        id: transfer.id,
+        date: transfer.date,
+        createdAt: transfer.created_at,
+        transfer,
+      }))),
+    ].sort((left, right) =>
+      right.date.localeCompare(left.date) ||
+      right.createdAt.localeCompare(left.createdAt) ||
+      right.id.localeCompare(left.id),
+    );
+
     return (
       <View style={styles.content}>
         <Pressable accessibilityRole="button" onPress={onBack} style={styles.back}>
-          <Text style={styles.backText}>Back to account</Text>
+          <Text style={styles.backText}>{historyBackLabel}</Text>
         </Pressable>
         <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>Transaction history</Text>
+        {ledger.accounts.length > 1 ? (
+          <View style={styles.historyControls}>
+            <Text style={styles.label}>Account</Text>
+            <View accessibilityRole="group" accessibilityLabel="History accounts" style={styles.categories}>
+              {ledger.accounts.map((candidate) => (
+                <Pressable
+                  key={candidate.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`History account ${candidate.name} · ${candidate.currency_code}`}
+                  accessibilityState={{ selected: candidate.id === account.id }}
+                  aria-pressed={candidate.id === account.id}
+                  onPress={() => {
+                    if (candidate.id !== account.id) onNavigate?.("history", candidate.id);
+                  }}
+                  style={[styles.category, candidate.id === account.id && styles.categorySelected]}
+                >
+                  <Text style={[styles.categoryText, candidate.id === account.id && styles.categoryTextSelected]}>
+                    {candidate.name} · {candidate.currency_code}{candidate.id === account.id ? "  ✓" : ""}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
         {status ? <Text accessibilityRole="status" style={styles.success}>{status}</Text> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         <View style={styles.balanceSummary}>
           <Text style={styles.label}>Current balance</Text>
-          <Text style={styles.balance}>
-            {formatMoney(account.balance_minor, currency, account.decimal_places)}
+          <Text style={styles.balance} accessibilityLabel={balancesHidden ? "Balance hidden" : undefined}>
+            {balancesHidden ? "••••" : formatMoney(account.balance_minor, account.currency_code, account.decimal_places)}
           </Text>
         </View>
-        {ledger.transactions.length === 0 && ledger.transfers.length === 0 ? (
+        <View style={styles.historyControls}>
+          <Text style={styles.label}>Activity</Text>
+          <View accessibilityRole="group" accessibilityLabel="Filter activity" style={styles.categories}>
+            {([
+              ["all", "All activity"],
+              ["posted", "Posted"],
+              ["planned", "Planned"],
+            ] as const).map(([filter, label]) => (
+              <Pressable
+                key={filter}
+                accessibilityRole="button"
+                accessibilityLabel={filter === "all" ? label : `${label} activity`}
+                accessibilityState={{ selected: historyFilter === filter }}
+                aria-pressed={historyFilter === filter}
+                onPress={() => setHistoryFilter(filter)}
+                style={[styles.category, historyFilter === filter && styles.categorySelected]}
+              >
+                <Text style={[styles.categoryText, historyFilter === filter && styles.categoryTextSelected]}>
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+        {historyItems.length === 0 ? (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyTitle}>No entries yet</Text>
-            <Text style={styles.copy}>Your activity will appear here after your first entry.</Text>
+            <Text style={styles.emptyTitle}>
+              {historyFilter === "planned" ? "No planned entries" : historyFilter === "posted" ? "No posted activity" : "No entries yet"}
+            </Text>
+            <Text style={styles.copy}>
+              {historyFilter === "all" ? "Your activity will appear here after your first entry." : "Choose All activity to see the rest of this account's history."}
+            </Text>
           </View>
         ) : (
           <ScrollView style={styles.history}>
-            {[
-              ...ledger.transactions.map((transaction) => ({
-                kind: "transaction" as const,
-                id: transaction.id,
-                date: transaction.date,
-                createdAt: transaction.created_at,
-                transaction,
-              })),
-              ...ledger.transfers.map((transfer) => ({
-                kind: "transfer" as const,
-                id: transfer.id,
-                date: transfer.date,
-                createdAt: transfer.created_at,
-                transfer,
-              })),
-            ]
-              .sort((left, right) =>
-                right.date.localeCompare(left.date) ||
-                right.createdAt.localeCompare(left.createdAt) ||
-                right.id.localeCompare(left.id),
-              )
-              .map((item) => item.kind === "transaction" ? (() => {
+            {historyItems.map((item) => item.kind === "transaction" ? (() => {
                 const transaction = item.transaction;
                 const categoryLabel = transaction.category_label ?? "Income";
                 const amountLabel = formatMoney(
                   transaction.amount_minor,
-                  currency,
+                  account.currency_code,
                   account.decimal_places,
                 );
                 return (
@@ -561,7 +630,7 @@ export function TransactionWorkspace({
         ) : null}
         {loggingIncome ? (
           <View style={styles.confirmation}>
-            <Text style={styles.label}>Actual income amount ({currency})</Text>
+            <Text style={styles.label}>Actual income amount ({loggingIncomeAccount?.currency_code ?? currency})</Text>
             <Text style={styles.copy}>The income will use {loggingIncome.date > today ? "today's date" : "its scheduled date"}.</Text>
             <TextInput
               accessibilityLabel="Actual income amount"
@@ -583,6 +652,7 @@ export function TransactionWorkspace({
         ) : null}
       </View>
     );
+  }
 
   const categories = isIncome
     ? [{ id: "", label: "No category" }, ...ledger.income_categories]
@@ -680,8 +750,8 @@ export function TransactionWorkspace({
       ) : null}
       {!quickEntry ? <View style={styles.balanceSummary}>
         <Text style={styles.label}>Current balance</Text>
-        <Text style={styles.balance}>
-          {formatMoney(activeAccount.balance_minor, currency, activeAccount.decimal_places)}
+        <Text style={styles.balance} accessibilityLabel={balancesHidden ? "Balance hidden" : undefined}>
+          {balancesHidden ? "••••" : formatMoney(activeAccount.balance_minor, currency, activeAccount.decimal_places)}
         </Text>
       </View> : null}
       {error ? (
@@ -713,25 +783,6 @@ export function TransactionWorkspace({
           </View>
         </>
       ) : null}
-      <Text style={[styles.label, quickEntry && styles.quickAmountLabel]}>Amount ({currency})</Text>
-      <TextInput
-        accessibilityLabel={editing ? "Transaction amount" : isIncome ? "Income amount" : "Expense amount"}
-        accessibilityHint={fieldError?.field === "amount" ? fieldError.message : undefined}
-        value={amount}
-        onChangeText={(value) => { setAmount(value); if (fieldError?.field === "amount") setFieldError(null); }}
-        keyboardType="decimal-pad"
-        placeholder="0"
-        style={[styles.input, quickEntry && styles.quickAmountInput]}
-      />
-      {fieldError?.field === "amount" ? <Text accessibilityRole="alert" style={styles.error}>{fieldError.message}</Text> : null}
-      {quickEntry ? (
-        <View testID="quick-entry-defaults" accessibilityRole="group" accessibilityLabel="Entry defaults" style={styles.quickSummary}>
-          <Text style={styles.quickSummaryTitle}>{activeAccount.name} · {currency}</Text>
-          <Text style={styles.quickSummaryText}>{date === today ? "Today" : date} · {selectedCategory}</Text>
-          <Text style={styles.quickSummaryText}>Balance {formatMoney(activeAccount.balance_minor, currency, activeAccount.decimal_places)}</Text>
-        </View>
-      ) : null}
-      {quickEntry ? saveButton : null}
       {quickEntry ? (
         <>
           <Text style={styles.label}>Wallet</Text>
@@ -751,9 +802,14 @@ export function TransactionWorkspace({
               >
                 <View style={styles.accountChoice}>
                   <AccountMark name={candidate.name} type={candidate.type} />
-                  <Text style={[styles.categoryText, candidate.id === activeAccount.id && styles.categoryTextSelected]}>
-                    {candidate.name} · {candidate.currency_code}{candidate.id === activeAccount.id ? "  ✓" : ""}
-                  </Text>
+                  <View style={styles.accountChoiceCopy}>
+                    <Text style={[styles.categoryText, candidate.id === activeAccount.id && styles.categoryTextSelected]}>
+                      {candidate.name} · {candidate.currency_code}{candidate.id === activeAccount.id ? "  ✓" : ""}
+                    </Text>
+                    <Text style={[styles.accountChoiceBalance, candidate.id === activeAccount.id && styles.categoryTextSelected]}>
+                      {balancesHidden ? "Balance hidden" : `Balance ${formatMoney(candidate.balance_minor, candidate.currency_code, candidate.decimal_places)}`}
+                    </Text>
+                  </View>
                 </View>
               </Pressable>
             ))}
@@ -763,6 +819,28 @@ export function TransactionWorkspace({
           ) : null}
         </>
       ) : null}
+      <Text style={[styles.label, quickEntry && styles.quickAmountLabel]}>Amount ({currency})</Text>
+      <TextInput
+        accessibilityLabel={editing ? "Transaction amount" : isIncome ? "Income amount" : "Expense amount"}
+        accessibilityHint={fieldError?.field === "amount" ? fieldError.message : undefined}
+        value={amount}
+        onChangeText={(value) => { setAmount(value); if (fieldError?.field === "amount") setFieldError(null); }}
+        keyboardType="decimal-pad"
+        placeholder="0"
+        style={[styles.input, quickEntry && styles.quickAmountInput]}
+      />
+      {fieldError?.field === "amount" ? <Text accessibilityRole="alert" style={styles.error}>{fieldError.message}</Text> : null}
+      {quickEntry ? (
+        <View testID="quick-entry-defaults" accessibilityRole="group" accessibilityLabel="Entry defaults" style={styles.quickSummary}>
+          <Text style={styles.quickSummaryTitle}>{activeAccount.name} · {currency}</Text>
+          <Text style={styles.quickSummaryText}>{date === today ? "Today" : date} · {selectedCategory}</Text>
+          <Text style={styles.quickSummaryText} accessibilityLabel={balancesHidden ? "Balance hidden" : undefined}>
+            Balance {balancesHidden ? "••••" : formatMoney(activeAccount.balance_minor, currency, activeAccount.decimal_places)}
+          </Text>
+        </View>
+      ) : null}
+      {quickEntry && plannedNotice ? <Text style={styles.hint}>{plannedNotice}</Text> : null}
+      {quickEntry ? saveButton : null}
       <Text style={styles.label}>{isIncome ? "Category (optional)" : "Category"}</Text>
       <View style={styles.categories}>
         {categories.map((category) => (
@@ -813,6 +891,7 @@ export function TransactionWorkspace({
         },
       })}
       {fieldError?.field === "date" ? <Text nativeID="transaction-date-error" accessibilityRole="alert" style={styles.error}>{fieldError.message}</Text> : null}
+      {!quickEntry && plannedNotice ? <Text style={styles.hint}>{plannedNotice}</Text> : null}
       <Text style={styles.label}>Note</Text>
       <TextInput
         accessibilityLabel={isIncome ? "Income note" : "Expense note"}
@@ -825,11 +904,6 @@ export function TransactionWorkspace({
       <Pressable accessibilityRole="button" disabled={saving} onPress={cancelEntry} style={styles.back}>
         <Text style={styles.backText}>Cancel</Text>
       </Pressable>
-      <Text style={styles.hint}>
-        {isIncome
-          ? "Future-dated income stays planned and does not change the balance until you log it."
-          : "Future-dated expenses stay planned and do not change the balance until you log them."}
-      </Text>
     </View>
   );
 }
@@ -866,6 +940,8 @@ const styles = StyleSheet.create({
   quickSummaryText: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 18 },
   categories: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   accountChoice: { flexDirection: "row", alignItems: "center", gap: 6 },
+  accountChoiceCopy: { gap: 2 },
+  accountChoiceBalance: { color: "var(--kuwi-secondary-text)", fontSize: 12 },
   category: {
     minWidth: "30%",
     minHeight: 44,
@@ -904,6 +980,7 @@ const styles = StyleSheet.create({
   },
   balance: { color: ink, fontSize: 26, fontWeight: "700" },
   history: { maxHeight: 460 },
+  historyControls: { gap: 8 },
   entry: {
     gap: 10,
     paddingVertical: 16,

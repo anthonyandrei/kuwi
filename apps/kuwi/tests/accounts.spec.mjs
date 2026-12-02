@@ -329,7 +329,7 @@ async function localDate(page, daysAgo = 0) {
  * @returns {Promise<void>} Resolves when data management is open or the page is a legacy shell.
  */
 async function openDataManagement(page) {
-  const button = page.getByRole("button", { name: "Data management", exact: true });
+  const button = page.getByRole("button", { name: "Backup and restore", exact: true });
   if (await button.isVisible()) await button.click();
 }
 
@@ -382,7 +382,7 @@ test("a populated legacy build updates on the same origin and reopens offline", 
     await expect(page.getByText("After legacy update", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Back to account" }).click();
-    await page.getByRole("button", { name: "Back to accounts" }).click();
+    await page.getByRole("button", { name: "Back to Wallet" }).click();
     await page.evaluate(async () => navigator.serviceWorker.ready);
     await openTroubleshooting(page);
     await page.getByRole("button", { name: "Close database" }).click();
@@ -461,7 +461,7 @@ test("a legacy expense and backup survive the shell update", async ({
     await page.getByRole("button", { name: "Transaction history" }).click();
     await expect(page.getByText("Legacy coffee", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Back to account" }).click();
-    await page.getByRole("button", { name: "Back to accounts" }).click();
+    await page.getByRole("button", { name: "Back to Wallet" }).click();
 
     await page.getByRole("button", { name: "Add wallet" }).click();
     await page.getByLabel("Account name").fill("Reserve");
@@ -480,14 +480,14 @@ test("a legacy expense and backup survive the shell update", async ({
     await page.getByLabel("Transfer date").fill(tomorrow);
     await page.getByRole("button", { name: "Save transfer" }).click();
     await expect(page.getByText("₱1,120.00", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Back to accounts" }).click();
+    await page.getByRole("button", { name: "Back to Wallet" }).click();
     await page.getByRole("button", { name: "View account Cash" }).click();
     await page.getByRole("button", { name: "Transaction history" }).click();
     await expect(page.getByText("Legacy coffee", { exact: true })).toBeVisible();
     await expect(page.getByText("Updated schema transfer", { exact: true })).toBeVisible();
     await expect(page.getByText("Bank transfer fee to Reserve", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Back to account" }).click();
-    await page.getByRole("button", { name: "Back to accounts" }).click();
+    await page.getByRole("button", { name: "Back to Wallet" }).click();
 
     const currentDownloadPromise = page.waitForEvent("download");
     await openDataManagement(page);
@@ -519,7 +519,7 @@ test("a legacy expense and backup survive the shell update", async ({
     await page.getByRole("button", { name: "Transaction history" }).click();
     await expect(page.getByText("Legacy coffee", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Back to account" }).click();
-    await page.getByRole("button", { name: "Back to accounts" }).click();
+    await page.getByRole("button", { name: "Back to Wallet" }).click();
 
     await page.evaluate(async () => navigator.serviceWorker.ready);
     await openTroubleshooting(page);
@@ -555,7 +555,7 @@ test("accounts can be added and renamed, with linked balances retained offline",
   await expect(page.getByRole("heading", { name: "Travel wallet" })).toBeVisible();
   await expect(page.getByText("Currency PHP", { exact: true })).toBeVisible();
   await expect(page.getByText("₱250.75", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   await page.getByRole("button", { name: "Edit account Travel wallet" }).click();
   await expect(page.getByLabel("Opening balance (PHP)")).not.toBeEditable();
   await expect(page.getByRole("button", { name: "USD US Dollar" })).toBeDisabled();
@@ -613,7 +613,7 @@ test("accounts use supported currencies and keep a credit limit separate from ow
   await expect(
     page.getByRole("button", { name: "Add income", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Back to accounts", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
 
   await page.getByRole("button", { name: "Add wallet" }).click();
   await page.getByLabel("Account name").fill("Everyday card");
@@ -691,7 +691,7 @@ test("expense and income edits move effects between accounts and deletions prese
   await expect(page.getByText("Coffee", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   await page.getByRole("button", { name: "View account Reserve" }).click();
   await expect(page.getByText("₱180.00", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Transaction history" }).click();
@@ -703,7 +703,7 @@ test("expense and income edits move effects between accounts and deletions prese
   await expect(page.getByText("Coffee", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   await page.getByRole("button", { name: "View account Cash" }).click();
   await page.getByRole("button", { name: "Add income" }).click();
   await page.getByLabel("Income amount").fill("25");
@@ -724,7 +724,7 @@ test("expense and income edits move effects between accounts and deletions prese
   await expect(page.getByText("Pay", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   await page.getByRole("button", { name: "View account Reserve" }).click();
   await expect(page.getByText("₱235.00", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Transaction history" }).click();
@@ -736,7 +736,7 @@ test("expense and income edits move effects between accounts and deletions prese
   await expect(page.getByText("Pay", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   await expect(page.getByText("₱995.00", { exact: true })).toBeVisible();
   await expect(page.getByText("₱200.00", { exact: true })).toBeVisible();
 
@@ -798,7 +798,7 @@ test("a failed transaction edit rolls back stored values before a later correcti
   await page.getByRole("button", { name: "Back to transaction history", exact: true }).click();
   await expect(page.getByText(`Other · ${today} · Cash`)).toBeVisible();
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   await page.getByRole("button", { name: "View account Cash" }).click();
   await page.getByRole("button", { name: "Transaction history" }).click();
   await expect(page.getByText(`Other · ${today} · Cash`)).toBeVisible();
@@ -835,7 +835,7 @@ test("a failed delete rolls back its tombstone and sync marker before retry", as
   await expect(page.getByText("Coffee", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup" }).click();
@@ -877,7 +877,7 @@ test("an edit with a lost reply reuses its saved operation ID", async ({
   await expect(page.getByText("₱978.00", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup" }).click();
@@ -921,7 +921,7 @@ test("a populated v4 database migrates while keeping account and transaction ide
   await expect(page.getByText("Legacy coffee", { exact: true })).toBeVisible();
   await expect(page.getByText("Legacy pay", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
 
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
@@ -955,7 +955,7 @@ test("a populated v5 database gains transfer relations without losing transactio
   await page.getByRole("button", { name: "Save transfer" }).click();
   await expect(page.getByText("₱1,002.50", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup" }).click();
@@ -1017,7 +1017,7 @@ test("a populated v4 transfer database keeps its transfer and linked fee through
   await expect(page.getByRole("button", { name: "Edit Bank transfer fee to Reserve", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Delete Bank transfer fee to Reserve", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
 
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
@@ -1072,14 +1072,14 @@ test("cross-currency transfers preserve both minor-unit amounts through history,
   await expect(page.getByText("Rate: 1 USD = 149.8765 JPY", { exact: true })).toBeVisible();
   await expect(page.getByText(/Fee: (?:US)?\$1\.23 USD/)).toBeVisible();
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   await page.getByRole("button", { name: "View account Yen wallet" }).click();
   await expect(page.getByRole("heading", { name: "Yen wallet", exact: true })).toBeVisible();
   await expect(page.getByText(/(?:JP)?¥14,987/)).toBeVisible();
   await page.getByRole("button", { name: "Transaction history" }).click();
   await expect(page.getByText(/Sent (?:US)?\$100\.00 USD · received (?:JP)?¥14,987 JPY/)).toBeVisible();
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
 
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
@@ -1132,11 +1132,11 @@ test("received-amount entry keeps its entered minor units when the implied rate 
   await page.getByRole("button", { name: "Transaction history" }).click();
   await expect(page.getByText(/Sent (?:JP)?¥3 JPY · received (?:US)?\$0\.01 USD/)).toBeVisible();
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   await page.getByRole("button", { name: "View account Dollar destination" }).click();
   await expect(page.getByText(/\$0\.01/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup" }).click();
@@ -1169,7 +1169,7 @@ test("a failed cross-currency write rolls back every effect and retries once", a
   await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Save transfer" }).click();
   await expect(page.getByText("₱480.00", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   await page.getByRole("button", { name: "View account Dollar wallet" }).click();
   await expect(page.getByText(/(?:US)?\$9\.00/)).toBeVisible();
 });
@@ -1194,7 +1194,7 @@ test("a lost transfer reply reuses the committed conversion and writes its fee o
   await expect(page.getByRole("alert")).toContainText("Simulated lost transfer reply");
   await page.getByRole("button", { name: "Save transfer" }).click();
   await expect(page.getByText("₱899.00", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
 
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
@@ -1312,7 +1312,7 @@ test("manual transfer entry saves and reopens while offline", async ({ page, con
   await expect(page.getByText("₱900.00", { exact: true }).filter({ visible: true })).toHaveCount(1);
   await page.reload();
   await expect(page.getByText("₱900.00", { exact: true }).filter({ visible: true })).toHaveCount(1);
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   await page.getByRole("button", { name: "View account Dollar wallet" }).click();
   await expect(page.getByText(/(?:US)?\$1\.80/)).toBeVisible();
   await page.getByRole("button", { name: "Transaction history" }).click();
@@ -1336,7 +1336,7 @@ test("migrates a populated v1 database into derived account balances", async ({
   await page.getByLabel("Account name").fill("Migrated cash");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Migrated cash", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   await expect(page.getByRole("button", { name: "View account Migrated cash" })).toContainText("₱1,234.56");
   await page.getByRole("button", { name: "View account Migrated cash" }).click();
   await page.getByRole("button", { name: "Add expense" }).click();
@@ -1348,7 +1348,7 @@ test("migrates a populated v1 database into derived account balances", async ({
   await expect(page.getByText("After v1 migration", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Back to account" }).click();
-  await page.getByRole("button", { name: "Back to accounts" }).click();
+  await page.getByRole("button", { name: "Back to Wallet" }).click();
   await page.evaluate(async () => navigator.serviceWorker.ready);
   const second = await context.newPage();
   await second.goto("/");

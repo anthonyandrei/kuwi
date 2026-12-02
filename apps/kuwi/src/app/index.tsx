@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type ScrollViewInstance,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -26,9 +27,9 @@ import {
 import { TransactionWorkspace, clearTransactionDrafts } from "../transactions/TransactionWorkspace";
 import { TransferWorkspace, clearTransferDrafts } from "../transfers/TransferWorkspace";
 import { BudgetWorkspace, clearBudgetDrafts } from "../budgets/BudgetWorkspace";
-import { HomeWorkspace } from "../home/HomeWorkspace";
+import { AllActivityWorkspace, HomeWorkspace } from "../home/HomeWorkspace";
 import { KoalaPeek } from "../home/KoalaMascot";
-import { WalletWorkspace } from "../wallet/WalletWorkspace";
+import { readWalletBalancesHidden, saveWalletBalancesHidden, WalletWorkspace } from "../wallet/WalletWorkspace";
 const currencies = [
   ["PHP", "Philippine Peso"],
   ["USD", "US Dollar"],
@@ -146,8 +147,17 @@ export default function Home() {
   }));
   const routeView = activeRoute.view;
   const routeKey = `${activeRoute.view}:${activeRoute.accountId ?? ""}:${activeRoute.mode ?? ""}:${activeRoute.transactionId ?? ""}`;
+  const scrollKey = routeView === "accounts" ? "wallet"
+    : routeView === "account" ? `account:${activeRoute.accountId ?? ""}`
+      : ["home", "activity", "budgets"].includes(routeView) ? routeView
+        : routeKey;
   const hydratedRoute = useRef<string | null>(null);
   const initialRoute = useRef(activeRoute);
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
+  const scrollPositions = useRef(new Map<string, number>());
+  const currentScrollKey = useRef(scrollKey);
+  const pendingScrollRestore = useRef<{ key: string; y: number } | null>(null);
+  const scrollContentHeight = useRef(0);
   const [saved, setSaved] = useState<Setup | null>(null),
     [phase, setPhase] = useState("loading");
   const [name, setName] = useState(""),
@@ -174,6 +184,8 @@ export default function Home() {
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const [transactionLedger, setTransactionLedger] = useState<TransactionLedger | null>(null);
   const [homeDashboard, setHomeDashboard] = useState<HomeDashboard | null>(null);
+  const [historyReturnRoute, setHistoryReturnRoute] = useState<AppRoute>({ view: "account" });
+  const [balancesHidden, setBalancesHidden] = useState(readWalletBalancesHidden);
   const [savedActivity, setSavedActivity] = useState<{ id: string; message: string } | null>(null);
   const [quickEntry, setQuickEntry] = useState(false);
   const quickEntryReturnView = useRef<{ view: string; accountId?: string }>({ view: "home" });
@@ -323,7 +335,7 @@ export default function Home() {
       const account = currentSaved.accounts.find((item) => item.id === activeRoute.accountId);
       const view = activeRoute.view;
       const supportedViews = [
-        "home", "accounts", "account", "new-account", "edit-account", "expense", "income",
+        "home", "activity", "accounts", "account", "new-account", "edit-account", "expense", "income",
         "history", "transaction-edit", "quick-entry", "transfer", "budgets", "data-management",
         "troubleshooting", "backup-review",
       ];
@@ -334,7 +346,7 @@ export default function Home() {
       const accountViews = ["account", "edit-account", "expense", "income", "history", "transaction-edit", "quick-entry", "transfer"];
       setSelectedAccount(accountViews.includes(view) ? account ?? null : null);
       setQuickEntry(view === "quick-entry");
-      if (view === "home") {
+      if (view === "home" || view === "activity") {
         void database<HomeDashboard | null>("dashboard")
           .then((dashboard) => setHomeDashboard(dashboard))
           .catch((failure: Error) => setError(failure.message));
@@ -375,6 +387,23 @@ export default function Home() {
     });
     return () => cancelAnimationFrame(frame);
   }, [routeKey, saved, activeRoute.accountId, activeRoute.mode, activeRoute.view, accountForm, backupCandidate, replaceView]);
+
+  useEffect(() => {
+    currentScrollKey.current = scrollKey;
+    const y = scrollPositions.current.get(scrollKey) ?? 0;
+    pendingScrollRestore.current = y > 0 ? { key: scrollKey, y } : null;
+    scrollContentHeight.current = 0;
+    if (y === 0) scrollRef.current?.scrollTo({ y: 0, animated: false });
+    const firstFrame = requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const target = pendingScrollRestore.current;
+        if (!target || target.key !== currentScrollKey.current || scrollContentHeight.current <= target.y) return;
+        scrollRef.current?.scrollTo({ y: target.y, animated: false });
+        pendingScrollRestore.current = null;
+      });
+    });
+    return () => cancelAnimationFrame(firstFrame);
+  }, [scrollKey]);
 
   useEffect(() => {
     if (!saved) return;
@@ -513,6 +542,7 @@ export default function Home() {
    */
   async function openTransactionWorkspace(mode: "expense" | "income" | "history") {
     if (!selectedAccount) return;
+    if (mode === "history") setHistoryReturnRoute({ view: "account", accountId: selectedAccount.id });
     setError("");
     try {
       const ledger = await database<TransactionLedger>("ledger", {
@@ -535,6 +565,12 @@ export default function Home() {
     setError("");
     setQuickEntry(false);
     setSelectedAccount(account);
+    if (mode === "history") {
+      setHistoryReturnRoute({
+        view: activeRoute.view,
+        ...(activeRoute.accountId ? { accountId: activeRoute.accountId } : {}),
+      });
+    }
     try {
       const ledger = await database<TransactionLedger>("ledger", { accountId: account.id });
       setTransactionLedger(ledger);
@@ -716,8 +752,14 @@ export default function Home() {
       <Text style={appearance === "primary" ? s.buttonText : s.secondaryButtonText}>{label}</Text>
     </Pressable>
   );
-  const mainWorkspace = ["home", "accounts", "account", "budgets"].includes(routeView);
+  const mainWorkspace = ["home", "activity", "accounts", "account", "budgets"].includes(routeView);
   const budgetsSelected = routeView === "budgets";
+  function restorePendingScroll() {
+    const target = pendingScrollRestore.current;
+    if (!target || target.key !== currentScrollKey.current || scrollContentHeight.current <= target.y) return;
+    scrollRef.current?.scrollTo({ y: target.y, animated: false });
+    pendingScrollRestore.current = null;
+  }
   /** Push a main Home or Wallet route when it differs from the current route.
    * @param view - Destination main workspace.
    */
@@ -740,12 +782,17 @@ export default function Home() {
     void openAccountWorkspace(account, "history", transactionId);
   }
   async function openQuickEntry() {
-    const account = saved?.accounts[0];
+    const account = routeView === "account" && selectedAccount
+      ? selectedAccount
+      : saved?.accounts[0];
     if (!account) {
       navigateMain("accounts");
       return;
     }
-    quickEntryReturnView.current = { view: routeView, accountId: selectedAccount?.id };
+    quickEntryReturnView.current = {
+      view: routeView,
+      ...(routeView === "account" && selectedAccount ? { accountId: selectedAccount.id } : {}),
+    };
     setSavedActivity(null);
     setError("");
     try {
@@ -762,10 +809,20 @@ export default function Home() {
   return (
     <View nativeID={quickEntry ? "quick-entry-app-frame" : undefined} style={s.appFrame}>
       <ScrollView
+        ref={scrollRef}
         nativeID="main-scroll"
         style={s.scroll}
-        contentContainerStyle={s.page}
+        contentContainerStyle={mainWorkspace ? [s.page, s.pageWithMainNavigation] : s.page}
         keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onScroll={(event) => {
+          if (pendingScrollRestore.current) return;
+          scrollPositions.current.set(currentScrollKey.current, event.nativeEvent.contentOffset.y);
+        }}
+        onContentSizeChange={(_, height) => {
+          scrollContentHeight.current = height;
+          restorePendingScroll();
+        }}
       >
         <View style={[s.shell, screenWidth >= 768 && s.shellWide]}>
         {error && !accountForm && !backupCandidate && !dataManagementOpen && !troubleshootingOpen ? (
@@ -849,9 +906,6 @@ export default function Home() {
         ) : saved ? (
           <View style={s.content}>
             {!mainWorkspace ? <Text style={s.title}>Welcome, {saved.preferred_name}.</Text> : null}
-            {!mainWorkspace && !transferOpen && !budgetOpen && !transactionMode && !accountForm
-              ? button("Budgets", () => void openBudgetWorkspace())
-              : null}
             {budgetOpen && budgetState && routeView === "budgets" ? (
               <BudgetWorkspace
                 initialState={budgetState}
@@ -862,6 +916,7 @@ export default function Home() {
               <TransferWorkspace
                 accounts={saved.accounts}
                 initialAccount={selectedAccount}
+                balancesHidden={balancesHidden}
                 onBack={() => { setTransferOpen(false); backTo("account", selectedAccount.id); }}
                 onTransfer={(result) => {
                   setSaved((current) => current ? { ...current, accounts: result.accounts } : current);
@@ -879,6 +934,10 @@ export default function Home() {
                 quickEntry={quickEntry}
                 activeRoute={routeView}
                 activeTransactionId={activeRoute.transactionId}
+                balancesHidden={balancesHidden}
+                historyBackLabel={historyReturnRoute.view === "activity"
+                  ? "Back to all activity"
+                  : historyReturnRoute.view === "home" ? "Back to Home" : "Back to account"}
                 onNavigate={(view, accountId, transactionId) => {
                   pushView(view, accountId, undefined, transactionId);
                 }}
@@ -896,7 +955,16 @@ export default function Home() {
                   if (quickEntry) {
                     setQuickEntry(false);
                     backTo(quickEntryReturnView.current.view, quickEntryReturnView.current.accountId);
-                  } else backTo("account", selectedAccount?.id);
+                  } else if (transactionMode === "history") {
+                    const destination = historyReturnRoute;
+                    backTo(
+                      destination.view,
+                      destination.view === "account"
+                        ? destination.accountId ?? selectedAccount?.id
+                        : destination.accountId,
+                    );
+                  }
+                  else backTo("account", selectedAccount?.id);
                 }}
                 onLedgerChange={(next) => {
                   setTransactionLedger(next);
@@ -911,7 +979,7 @@ export default function Home() {
             ) : backupCandidate && routeView === "backup-review" ? (
               <View style={s.form}>
                 <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>Review backup</Text>
-                {button("Back to data management", () => backTo("data-management"), false, "secondary")}
+                {button("Back to Backup and restore", () => backTo("data-management"), false, "secondary")}
                 {backupMessage ? <Text accessibilityRole="status" style={s.success}>{backupMessage}</Text> : null}
                 {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
                 <Text style={s.label}>{backupCandidate.name}</Text>
@@ -928,21 +996,21 @@ export default function Home() {
               </View>
             ) : dataManagementOpen ? (
               <View style={s.dataManagement}>
-                <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>Data management</Text>
-                {button("Back to accounts", () => { setDataManagementOpen(false); backTo("accounts"); }, false, "secondary")}
+                <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>Backup and restore</Text>
+                {button("Back to Wallet", () => { setDataManagementOpen(false); backTo("accounts"); }, false, "secondary")}
                 {backupMessage ? <Text accessibilityRole="status" style={s.success}>{backupMessage}</Text> : null}
                 {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
                 <Text style={s.note}>Export a recovery copy or review a backup before it replaces this browser&apos;s local data.</Text>
                 {button(saving ? "Exporting…" : "Export backup", () => void exportBackup(), saving)}
                 {button(saving ? "Checking…" : "Restore backup", chooseBackupFile, saving, "secondary")}
                 {saved.accounts.map((item) => (
-                  <Text key={item.id} style={s.note}>{item.name}: {formatMoney(item.balance_minor, item.currency_code)}</Text>
+                  <Text key={item.id} style={s.note}>{item.name}: {balancesHidden ? "••••••" : formatMoney(item.balance_minor, item.currency_code)}</Text>
                 ))}
               </View>
             ) : troubleshootingOpen ? (
               <View style={s.form}>
                 <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>Database troubleshooting</Text>
-                {button("Back to accounts", () => { setTroubleshootingOpen(false); backTo("accounts"); }, false, "secondary")}
+                {button("Back to Wallet", () => { setTroubleshootingOpen(false); backTo("accounts"); }, false, "secondary")}
                 <Text style={s.note}>Close the local database to release its storage lock. Kuwi will reopen it when you retry.</Text>
                 {button("Close database", () => void close(), false, "secondary")}
               </View>
@@ -952,7 +1020,7 @@ export default function Home() {
                   {accountForm.mode === "create" ? "New account" : "Edit account"}
                 </Text>
                 {button(
-                  accountForm.mode === "edit" ? "Back to account" : "Back to accounts",
+                  accountForm.mode === "edit" ? "Back to account" : "Back to Wallet",
                   () => backTo(accountForm.mode === "edit" ? "account" : "accounts", accountForm.mode === "edit" ? selectedAccount?.id : undefined),
                   false,
                   "secondary",
@@ -1089,26 +1157,35 @@ export default function Home() {
                 savedActivity={savedActivity}
                 onAddTransaction={() => void openQuickEntry()}
                 onOpenWallet={() => navigateMain("accounts")}
+                balancesHidden={balancesHidden}
+                onOpenAllActivity={() => pushView("activity")}
               />
             ) : <Text style={s.copy}>Loading your activity…</Text>
+            : routeView === "activity" && homeDashboard ? (
+              <AllActivityWorkspace
+                dashboard={homeDashboard}
+                onOpenHistory={openHistory}
+                onBack={() => backTo("home")}
+              />
+            )
             : selectedAccount ? (
               <View style={s.accountDetails}>
                 <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>
                   {selectedAccount.name}
                 </Text>
-                {button("Back to accounts", () => { setSelectedAccount(null); backTo("accounts"); }, false, "secondary")}
+                {button("Back to Wallet", () => { setSelectedAccount(null); backTo("accounts"); }, false, "secondary")}
                 {backupMessage ? <Text accessibilityRole="status" style={s.success}>{backupMessage}</Text> : null}
                 <Text style={s.note}>
                   {selectedAccount.type === "assets" ? "Assets" : selectedAccount.type === "credit" ? "Credit" : "Debit"} account
                 </Text>
                 <Text style={s.label}>Balance</Text>
-                <Text style={s.accountBalance}>
-                  {formatMoney(selectedAccount.balance_minor, selectedAccount.currency_code)}
+                <Text accessibilityLabel={balancesHidden ? "Balance hidden" : undefined} style={s.accountBalance}>
+                  {balancesHidden ? "••••••" : formatMoney(selectedAccount.balance_minor, selectedAccount.currency_code)}
                 </Text>
                 <Text style={s.note}>Currency {selectedAccount.currency_code}</Text>
                 {selectedAccount.type === "credit" && selectedAccount.credit_limit_minor !== null ? (
                   <Text style={s.note}>
-                    Credit limit {formatMoney(selectedAccount.credit_limit_minor, selectedAccount.currency_code)}
+                    Credit limit {balancesHidden ? "••••••" : formatMoney(selectedAccount.credit_limit_minor, selectedAccount.currency_code)}
                   </Text>
                 ) : null}
                 {button("Add expense", () => void openTransactionWorkspace("expense"))}
@@ -1132,6 +1209,13 @@ export default function Home() {
                   onAddAccount={() => editAccount()}
                   onOpenDataManagement={() => { setDataManagementOpen(true); pushView("data-management"); }}
                   onOpenTroubleshooting={() => { setTroubleshootingOpen(true); pushView("troubleshooting"); }}
+                  hidden={balancesHidden}
+                  onToggleVisibility={() => {
+                    const next = !balancesHidden;
+                    if (!saveWalletBalancesHidden(next)) return false;
+                    setBalancesHidden(next);
+                    return true;
+                  }}
                 />
               </>
             )}
@@ -1154,7 +1238,7 @@ export default function Home() {
                 </Text>
                 {button("Continue offline", () => setStep(1))}
                 <Text style={s.note}>
-                  Safari and the Home Screen app keep separate local data.
+                  Safari and the Home Screen app keep separate data. If you switch, open Wallet, choose Backup and restore, export a backup, then restore it in the Home Screen app.
                 </Text>
               </>
             ) : step === 1 ? (
@@ -1266,13 +1350,13 @@ export default function Home() {
         </View>
       </ScrollView>
       {saved && mainWorkspace && phase === "ready" && !accountForm && !transactionMode && !transferOpen ? (
-        <View accessibilityRole="navigation" accessibilityLabel="Main navigation" style={[s.bottomNav, routeView === "home" && s.bottomNavHome]}>
+        <View accessibilityRole="navigation" accessibilityLabel="Main navigation" style={[s.bottomNav, ["home", "activity"].includes(routeView) && s.bottomNavHome]}>
           {routeView === "accounts" || routeView === "account" ? <KoalaPeek pose="wallet-peek" testID="wallet-koala-peek" /> : null}
           {budgetsSelected ? <KoalaPeek pose="budget-peek" testID="budgets-koala-peek" /> : null}
           <View nativeID="main-navigation-pill" style={s.navPill}>
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "home" }} aria-current={routeView === "home" ? "page" : undefined} onPress={() => navigateMain("home")} style={[s.navItem, routeView === "home" && s.navItemSelected]}>
-              <NavigationIcon name="home" selected={routeView === "home"} />
-              <Text style={[s.navLabel, routeView === "home" && s.navLabelSelected]}>Home</Text>
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "home" || routeView === "activity" }} aria-current={routeView === "home" || routeView === "activity" ? "page" : undefined} onPress={() => navigateMain("home")} style={[s.navItem, ["home", "activity"].includes(routeView) && s.navItemSelected]}>
+              <NavigationIcon name="home" selected={routeView === "home" || routeView === "activity"} />
+              <Text style={[s.navLabel, ["home", "activity"].includes(routeView) && s.navLabelSelected]}>Home</Text>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "accounts" || routeView === "account" }} aria-current={routeView === "accounts" || routeView === "account" ? "page" : undefined} onPress={() => navigateMain("accounts")} style={[s.navItem, (routeView === "accounts" || routeView === "account") && s.navItemSelected]}>
               <NavigationIcon name="wallet" selected={routeView === "accounts" || routeView === "account"} />
@@ -1316,6 +1400,7 @@ const s = StyleSheet.create({
   keys: { flexDirection: "row", flexWrap: "wrap" },
   key: { width: "33.33%", padding: 16, alignItems: "center" },
   page: { flexGrow: 1, backgroundColor: pageBackground, paddingHorizontal: 24, paddingTop: "max(24px, env(safe-area-inset-top))", paddingBottom: 24, paddingLeft: "max(20px, env(safe-area-inset-left))", paddingRight: "max(20px, env(safe-area-inset-right))" },
+  pageWithMainNavigation: { paddingBottom: 128 },
   shell: {
     width: "100%",
     maxWidth: 480,

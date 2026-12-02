@@ -53,9 +53,23 @@ function readPreferences(): WalletPreferences {
 /** Read the device-local balance masking preference, defaulting to visible.
  * @returns `true` only when the saved preference hides balances.
  */
-function readBalancesHidden() {
+export function readWalletBalancesHidden() {
   try {
     return typeof window !== "undefined" && window.localStorage.getItem(visibilityKey) === "true";
+  } catch {
+    return false;
+  }
+}
+
+/** Persist balance visibility and report whether local storage accepted the preference.
+ * @param hidden - Whether account balances should stay masked.
+ * @returns `true` when the preference was saved.
+ */
+export function saveWalletBalancesHidden(hidden: boolean) {
+  try {
+    if (typeof window === "undefined") return false;
+    window.localStorage.setItem(visibilityKey, String(hidden));
+    return true;
   } catch {
     return false;
   }
@@ -78,6 +92,8 @@ export function WalletWorkspace({
   onAddAccount,
   onOpenDataManagement,
   onOpenTroubleshooting,
+  hidden,
+  onToggleVisibility,
 }: {
   accounts: Account[];
   formatMoney: (amount: number, currency: string) => string;
@@ -86,9 +102,10 @@ export function WalletWorkspace({
   onAddAccount: () => void;
   onOpenDataManagement: () => void;
   onOpenTroubleshooting: () => void;
+  hidden: boolean;
+  onToggleVisibility: () => boolean;
 }) {
   const [preferences, setPreferences] = useState(readPreferences);
-  const [hidden, setHidden] = useState(readBalancesHidden);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [groupName, setGroupName] = useState("");
   const [creatingGroup, setCreatingGroup] = useState(false);
@@ -110,12 +127,9 @@ export function WalletWorkspace({
 
   /** Toggle balance masking and persist the choice on this device. */
   function toggleVisibility() {
-    const next = !hidden;
-    setHidden(next);
-    try {
-      window.localStorage.setItem(visibilityKey, String(next));
+    if (onToggleVisibility()) {
       setPreferenceError("");
-    } catch {
+    } else {
       setPreferenceError("Balance visibility could not be saved on this device.");
     }
   }
@@ -325,7 +339,7 @@ export function WalletWorkspace({
         </Pressable>
       )}
       <Pressable accessibilityRole="button" onPress={onOpenDataManagement} style={styles.secondaryButton}>
-        <Text style={styles.actionText}>Data management</Text>
+        <Text style={styles.actionText}>Backup and restore</Text>
       </Pressable>
       <Pressable accessibilityRole="button" onPress={onOpenTroubleshooting} style={styles.secondaryButton}>
         <Text style={styles.actionText}>Database troubleshooting</Text>
