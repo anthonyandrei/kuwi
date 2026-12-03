@@ -558,7 +558,7 @@ test("renaming an account leaves linked expense history and balance intact", asy
   await expect(foodCategory).toHaveAttribute("aria-selected", "true");
   await expect(foodCategory).toContainText("✓");
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
-  await expect(page.getByText("₱990.00", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText("₱990.00", { exact: true }).first()).toBeVisible();
 
   await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
   const wallet = await releaseAppForWorker(page);
