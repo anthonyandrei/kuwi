@@ -264,7 +264,7 @@ export function TransactionWorkspace({
         const savedTransaction = result.ledger.transactions.find(
           (transaction) => matchingTransaction(transaction) && !previousIds.has(`${transaction.kind}:${transaction.id}`),
         ) ?? result.ledger.transactions.find(matchingTransaction);
-        if (quickEntry && savedTransaction) {
+        if (savedTransaction) {
           const savedAmount = formatMoney(amountMinor, currency, activeAccount.decimal_places);
           const savedLabel = savedTransaction.planned ? "Planned entry saved" : isIncome ? "Income saved" : "Expense saved";
           const updatedAccount = result.ledger.accounts.find(({ id }) => id === activeAccount.id);

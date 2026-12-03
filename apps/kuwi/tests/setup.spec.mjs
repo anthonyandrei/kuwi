@@ -620,6 +620,8 @@ test("expense journey saves history and derives the offline account balance", as
   await expect(foodCategory).toContainText("✓");
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
 
+  await expect(page.getByRole("status")).toContainText("Expense saved");
+  await expect(page.getByRole("status")).toContainText("Balance is now ₱987.65");
   await expect(page.getByText("₱987.65", { exact: true }).filter({ visible: true })).toBeVisible();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Coffee", { exact: true })).toBeVisible();

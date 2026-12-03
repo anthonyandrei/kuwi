@@ -1233,6 +1233,7 @@ export default function Home() {
                 </Text>
                 {button("Back to Wallet", () => { setSelectedAccount(null); backTo("accounts"); }, false, "secondary")}
                 {backupMessage ? <Text accessibilityRole="status" style={s.success}>{backupMessage}</Text> : null}
+                {savedActivity ? <Text accessibilityRole="status" style={s.success}>{savedActivity.message}</Text> : null}
                 {transferReceipt ? <Text accessibilityRole="status" style={s.success}>{transferReceipt}</Text> : null}
                 <Text style={s.note}>
                   {selectedAccount.type === "assets" ? "Assets" : selectedAccount.type === "credit" ? "Credit" : "Debit"} account

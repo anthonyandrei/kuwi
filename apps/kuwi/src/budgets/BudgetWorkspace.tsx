@@ -149,6 +149,10 @@ export function BudgetWorkspace({
   }, [draftKey, form, cycleDay]);
 
   useEffect(() => {
+    setState(initialState);
+  }, [initialState]);
+
+  useEffect(() => {
     onFormStateChange(Boolean(form));
   }, [form, onFormStateChange]);
 
@@ -160,6 +164,7 @@ export function BudgetWorkspace({
     const current = state.budgets.find((budget) => budget.category_id === categoryId);
     const now = localDate();
     const biweeklyStartDate = current?.biweekly_start_date ?? now;
+    onFormStateChange(true);
     setForm({
       categoryId,
       newCategoryId: "",
@@ -183,6 +188,7 @@ export function BudgetWorkspace({
    */
   function createBudget() {
     const now = localDate();
+    onFormStateChange(true);
     setForm({
       categoryId: "",
       newCategoryId: crypto.randomUUID(),
@@ -327,6 +333,7 @@ export function BudgetWorkspace({
       onStateChange(result.state);
       setOperationAttempt(null);
       setForm(null);
+      onFormStateChange(false);
       setConfirmingClear(false);
       budgetDrafts.delete(draftKey);
     } catch (failure) {
@@ -362,6 +369,7 @@ export function BudgetWorkspace({
    */
   function cancelEdit() {
     setForm(null);
+    onFormStateChange(false);
     setError("");
     setOperationAttempt(null);
     budgetDrafts.delete(draftKey);

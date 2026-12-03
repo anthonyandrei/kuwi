@@ -224,8 +224,7 @@ export function HomeWorkspace({
     if (!recent.some((item) => item.id === savedActivity.id)) return;
     const frame = requestAnimationFrame(() => {
       setPinnedActivityId(savedActivity.id);
-      document.getElementById(`home-activity-${savedActivity.id}`)
-        ?.scrollIntoView({ block: "center" });
+      document.getElementById("home-heading")?.scrollIntoView({ block: "start" });
     });
     return () => cancelAnimationFrame(frame);
   }, [savedActivity, recent]);
@@ -243,6 +242,7 @@ export function HomeWorkspace({
           </Pressable>
         ) : null}
       </View>
+      {savedActivity ? <Text accessibilityRole="status" style={styles.saveAnnouncement}>{savedActivity.message}</Text> : null}
 
       <View nativeID="home-net-worth" style={styles.netWorthCard}>
         <View style={styles.netWorthIntro}>
@@ -281,7 +281,6 @@ export function HomeWorkspace({
             <Text style={styles.smallActionText}>All activity</Text>
           </Pressable>
         </View>
-        {savedActivity ? <Text accessibilityRole="status" style={styles.saveAnnouncement}>{savedActivity.message}</Text> : null}
         {!anyActivity ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>Nothing recorded yet</Text>
@@ -638,7 +637,7 @@ const styles = StyleSheet.create({
   timeline: { gap: 18 },
   timelineDay: { gap: 4 },
   dateHeading: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19, fontWeight: "700", paddingTop: 6 },
-  saveAnnouncement: { color: "var(--kuwi-success-fg)", fontSize: 14, lineHeight: 20, fontWeight: "700" },
+  saveAnnouncement: { color: "var(--kuwi-success-fg)", backgroundColor: "var(--kuwi-selected)", borderWidth: 1, borderColor: "var(--kuwi-border)", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, lineHeight: 21, fontWeight: "700" },
   timelineItem: { flexDirection: "row", gap: 12, paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
   timelineMark: { alignItems: "center", width: 14, paddingTop: 5 },
   timelineDot: { width: 10, height: 10, borderRadius: 5 },
