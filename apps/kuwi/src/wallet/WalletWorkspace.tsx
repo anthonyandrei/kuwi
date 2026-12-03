@@ -252,6 +252,15 @@ export function WalletWorkspace({
                   {hidden ? "••••••" : formatMoney(total.have, currency)}
                 </Text>
               </View>
+              <View style={styles.netWorthRow}>
+                <Text style={styles.note}>What you owe</Text>
+                <Text
+                  accessibilityLabel={hidden ? "What you owe hidden" : `What you owe ${formatMoney(total.owe, currency)}`}
+                  style={styles.netWorthDetail}
+                >
+                  {hidden ? "••••••" : formatMoney(total.owe, currency)}
+                </Text>
+              </View>
             </View>
           ))}
           {currencyTotals.size > 1 ? <Text style={styles.note}>Each currency is shown separately.</Text> : null}

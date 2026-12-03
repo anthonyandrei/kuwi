@@ -333,15 +333,6 @@ async function openDataManagement(page) {
   if (await button.isVisible()) await button.click();
 }
 
-/** Open troubleshooting in the current shell when database controls are nested there.
- * @param {import("@playwright/test").Page} page - Browser page to navigate.
- * @returns {Promise<void>} Resolves when troubleshooting is open or the page is a legacy shell.
- */
-async function openTroubleshooting(page) {
-  const button = page.getByRole("button", { name: "Database troubleshooting", exact: true });
-  if (await button.isVisible()) await button.click();
-}
-
 test("a populated legacy build updates on the same origin and reopens offline", async ({
   browserName,
   baseURL,
@@ -361,7 +352,6 @@ test("a populated legacy build updates on the same origin and reopens offline", 
     await page.getByRole("button", { name: "Save my account" }).click();
     await expect(page.getByRole("status")).toContainText("Welcome, Anthony.");
     await expect(page.getByRole("status")).toContainText("Cash: ₱1234.56");
-    await openTroubleshooting(page);
     await page.getByRole("button", { name: "Close database" }).click();
     await expect(page.getByRole("status")).toHaveText("Database closed");
 
@@ -384,10 +374,8 @@ test("a populated legacy build updates on the same origin and reopens offline", 
     await page.getByRole("button", { name: "Back to account" }).click();
     await page.getByRole("button", { name: "Back to Wallet" }).click();
     await page.evaluate(async () => navigator.serviceWorker.ready);
-    await openTroubleshooting(page);
-    await page.getByRole("button", { name: "Close database" }).click();
     await context.setOffline(true);
-    await page.getByRole("button", { name: "Retry opening" }).click();
+    await page.reload();
     await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,224.56");
     await page.getByRole("button", { name: "View account Cash" }).click();
     await page.getByRole("button", { name: "Add expense" }).click();
@@ -444,7 +432,6 @@ test("a legacy expense and backup survive the shell update", async ({
         expenses: [expect.objectContaining({ note: "Legacy coffee", amount_minor: 1000 })],
       },
     });
-    await openTroubleshooting(page);
     await page.getByRole("button", { name: "Close database" }).click();
     await expect(page.getByRole("status")).toHaveText("Database closed");
 
@@ -522,10 +509,8 @@ test("a legacy expense and backup survive the shell update", async ({
     await page.getByRole("button", { name: "Back to Wallet" }).click();
 
     await page.evaluate(async () => navigator.serviceWorker.ready);
-    await openTroubleshooting(page);
-    await page.getByRole("button", { name: "Close database" }).click();
     await context.setOffline(true);
-    await page.getByRole("button", { name: "Retry opening" }).click();
+    await page.reload();
     await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,224.56");
     await page.getByRole("button", { name: "View account Cash" }).click();
     await page.getByRole("button", { name: "Transaction history" }).click();
@@ -583,8 +568,10 @@ test("account forms show validation and allow changing an unlinked starting bala
   await expect(page.getByRole("alert")).toContainText("enter an account name");
 
   await page.getByLabel("Account name").fill("Everyday");
-  await page.getByLabel("Opening balance (PHP)").fill("1.234");
-  await expect(page.getByLabel("Opening balance (PHP)")).toHaveValue("1.23");
+  const openingBalance = page.getByLabel("Opening balance (PHP)");
+  await openingBalance.focus();
+  await openingBalance.pressSequentially("1.234");
+  await expect(openingBalance).toHaveValue("1.23");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Everyday", { exact: true })).toBeVisible();
   await expect(page.getByText("₱1.23", { exact: true })).toBeVisible();
@@ -1066,7 +1053,7 @@ test("cross-currency transfers preserve both minor-unit amounts through history,
   await expect(page.getByLabel("Transfer summary")).toContainText("101.23");
   await page.getByLabel("Transfer note").fill("Travel exchange");
   await page.getByRole("button", { name: "Save transfer" }).click();
-  await expect(page.getByText(/(?:US)?\$98\.77/)).toBeVisible();
+  await expect(page.getByText(/^(?:US)?\$98\.77$/)).toBeVisible();
   await page.getByRole("button", { name: "Transaction history" }).click();
   await expect(page.getByText(/Sent (?:US)?\$100\.00 USD · received (?:JP)?¥14,987 JPY/)).toBeVisible();
   await expect(page.getByText("Rate: 1 USD = 149.8765 JPY", { exact: true })).toBeVisible();
@@ -1128,7 +1115,7 @@ test("received-amount entry keeps its entered minor units when the implied rate 
   await page.getByLabel("Amount received (USD)").fill("0.01");
   await expect(page.getByLabel("Exchange rate")).not.toHaveValue("");
   await page.getByRole("button", { name: "Save transfer" }).click();
-  await expect(page.getByText(/¥97/)).toBeVisible();
+  await expect(page.getByText(/^(?:JP)?¥97$/)).toBeVisible();
   await page.getByRole("button", { name: "Transaction history" }).click();
   await expect(page.getByText(/Sent (?:JP)?¥3 JPY · received (?:US)?\$0\.01 USD/)).toBeVisible();
   await page.getByRole("button", { name: "Back to account" }).click();
@@ -1353,8 +1340,7 @@ test("migrates a populated v1 database into derived account balances", async ({
   const second = await context.newPage();
   await second.goto("/");
   await expect(second.getByRole("alert")).toContainText("Database busy");
-  await openTroubleshooting(page);
-  await page.getByRole("button", { name: "Close database" }).click();
+  await page.close();
   await context.setOffline(true);
   await second.getByRole("button", { name: "Retry opening" }).click();
   await second.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();

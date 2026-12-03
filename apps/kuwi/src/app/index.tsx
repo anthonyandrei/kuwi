@@ -1156,6 +1156,7 @@ export default function Home() {
                               accessibilityLabel={`Current balance (${accountCurrency})`}
                               accessibilityHint={accountFieldError?.field === "balance" ? accountFieldError.message : undefined}
                               value={accountBalance}
+                              selectTextOnFocus={accountBalance === "0"}
                               onChangeText={(value) => { setAccountBalance(cleanAmountInput(value, accountCurrency)); if (accountFieldError?.field === "balance") setAccountFieldError(null); }}
                               keyboardType="decimal-pad"
                               style={s.input}
@@ -1173,6 +1174,7 @@ export default function Home() {
                       accessibilityLabel={`Opening balance (${accountCurrency})`}
                       accessibilityHint={accountFieldError?.field === "balance" ? accountFieldError.message : undefined}
                       value={accountBalance}
+                      selectTextOnFocus={accountBalance === "0"}
                       onChangeText={(value) => { setAccountBalance(cleanAmountInput(value, accountCurrency)); if (accountFieldError?.field === "balance") setAccountFieldError(null); }}
                       keyboardType="decimal-pad"
                       editable={accountForm.mode === "create" || !accountForm.account.has_activity}

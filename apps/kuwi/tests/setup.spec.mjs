@@ -174,11 +174,8 @@ test("a quota failure stays visible and reopening keeps the saved account", asyn
   storageFault.disableCache = true;
   await fundedSetup(page);
   await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
-  await openTroubleshooting(page);
-  await page.getByRole("button", { name: "Close database", exact: true }).click();
-
   storageFault.current = "quota";
-  await page.getByRole("button", { name: "Retry opening", exact: true }).click();
+  await page.reload();
   await expect(page.getByRole("alert")).toContainText("Storage quota exceeded");
 
   await page.getByRole("button", { name: "Retry opening", exact: true }).click();
@@ -260,10 +257,7 @@ test("setup persists offline and hands ownership to another tab", async ({
   const second = await context.newPage();
   await second.goto("/");
   await expect(second.getByRole("alert")).toContainText("Database busy");
-  await openTroubleshooting(page);
-  await page
-    .getByRole("button", { name: "Close database", exact: true })
-    .click();
+  await page.close();
   await second
     .getByRole("button", { name: "Retry opening", exact: true })
     .click();
@@ -382,9 +376,7 @@ test("setup retry rejects the same operation ID with different details", async (
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱25.00");
-  await openTroubleshooting(page);
-  await page.getByRole("button", { name: "Close database", exact: true }).click();
-  await expect(page.getByText("Database closed", { exact: true })).toBeVisible();
+  const wallet = await releaseAppForWorker(page);
 
   const response = await page.evaluate(() => new Promise((resolve) => {
     const worker = new Worker("/db-worker.js", { type: "module" });
@@ -412,7 +404,7 @@ test("setup retry rejects the same operation ID with different details", async (
   }));
 
   expect(response.error).toContain("already used for different account details");
-  await page.getByRole("button", { name: "Retry opening", exact: true }).click();
+  await page.goto(wallet);
   await expect(page.getByRole("heading", { name: "Wallet", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱25.00");
@@ -498,18 +490,16 @@ test("failed version-three migration preserves a version-two account and can reo
   storageFault.current = "downgrade-v2";
   await fundedSetup(page);
   await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
-  await openTroubleshooting(page);
-  await page
-    .getByRole("button", { name: "Close database", exact: true })
-    .click();
+  const wallet = await releaseAppForWorker(page);
   await runWorkerCommand(page, "testDowngradeV2");
   storageFault.current = "migration";
-  await page.reload();
+  await page.goto(wallet);
   await expect(page.getByRole("alert")).toContainText(
     "Simulated migration failure",
   );
   storageFault.current = null;
   await page.reload();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
@@ -534,12 +524,11 @@ test("failed version 4 migration preserves populated version-three history", asy
   await expect(page.getByText("₱990.00", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
-  await openTroubleshooting(page);
-  await page.getByRole("button", { name: "Close database", exact: true }).click();
+  const wallet = await releaseAppForWorker(page);
   storageFault.current = "downgrade-v3";
   await runWorkerCommand(page, "testDowngradeV3");
   storageFault.current = "transactions-migration";
-  await page.reload();
+  await page.goto(wallet);
   await expect(page.getByRole("alert")).toContainText(
     "Simulated version 4 migration failure",
   );
@@ -569,14 +558,13 @@ test("renaming an account leaves linked expense history and balance intact", asy
   await expect(foodCategory).toHaveAttribute("aria-selected", "true");
   await expect(foodCategory).toContainText("✓");
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
-  await expect(page.getByText("₱990.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("₱990.00", { exact: true }).filter({ visible: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
-  await openTroubleshooting(page);
-  await page.getByRole("button", { name: "Close database", exact: true }).click();
+  const wallet = await releaseAppForWorker(page);
   await runWorkerCommand(page, "testRenameAccount", { name: "Everyday" });
   storageFault.current = null;
-  await page.reload();
+  await page.goto(wallet);
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByText("Everyday", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "View account Everyday", exact: true })).toContainText("₱990.00");
@@ -597,12 +585,11 @@ async function fundedSetup(page) {
   await page.getByRole("button", { name: "View account Cash", exact: true }).click();
 }
 
-/** Open database troubleshooting from the account list.
- * @param {import("@playwright/test").Page} page - Product page with the account list open.
- * @returns {Promise<void>} Resolves after troubleshooting opens.
- */
-async function openTroubleshooting(page) {
-  await page.getByRole("button", { name: "Database troubleshooting", exact: true }).click();
+/** Unload the app's database worker while keeping a same-origin page for fixture commands. */
+async function releaseAppForWorker(page) {
+  const appUrl = page.url();
+  await page.goto("/icon-192.png");
+  return appUrl;
 }
 
 /** Return a browser-local date offset from today for date-only journeys. */
@@ -633,7 +620,7 @@ test("expense journey saves history and derives the offline account balance", as
   await expect(foodCategory).toContainText("✓");
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
 
-  await expect(page.getByText("₱987.65", { exact: true })).toBeVisible();
+  await expect(page.getByText("₱987.65", { exact: true }).filter({ visible: true })).toBeVisible();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Coffee", { exact: true })).toBeVisible();
   await expect(page.getByText(/Food ·/)).toBeVisible();
@@ -1237,8 +1224,7 @@ test("transfer retries reuse one operation and reject conflicting operation IDs"
   await expect(page.getByRole("button", { name: "View account Savings", exact: true })).toContainText("₱100.00");
   storageFault.current = null;
 
-  await openTroubleshooting(page);
-  await page.getByRole("button", { name: "Close database", exact: true }).click();
+  const wallet = await releaseAppForWorker(page);
   const saved = await runWorkerCommand(page, "state");
   const cash = saved.accounts.find((account) => account.name === "Cash");
   const savings = saved.accounts.find((account) => account.name === "Savings");
@@ -1272,7 +1258,7 @@ test("transfer retries reuse one operation and reject conflicting operation IDs"
     return response;
   }, { input });
   expect(conflict.error).toContain("different transfer details");
-  await page.reload();
+  await page.goto(wallet);
   await expect(page.getByRole("heading", { name: "Wallet", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱885.00");
@@ -1430,7 +1416,8 @@ test("JPY expenses and transfers use whole yen in history and derived balances",
   await expect(page.getByLabel("Transfer amount", { exact: true })).toHaveValue("12");
   await page.getByLabel("Transfer amount", { exact: true }).fill("13");
   await page.getByRole("button", { name: "Save transfer", exact: true }).click();
-  await expect(page.getByText(/(?:JP)?¥974/)).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Cash balance is now ¥974 JPY");
+  await expect(page.getByText("¥974", { exact: true }).filter({ visible: true })).toBeVisible();
   await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Savings", exact: true })).toContainText(/¥13/);
 });
@@ -1455,8 +1442,7 @@ test("transfer eligibility is visible and cross-currency accounts remain eligibl
   await expect(page.getByRole("button", { name: "Save transfer", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Back to account", exact: true }).click();
   await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
-  await openTroubleshooting(page);
-  await page.getByRole("button", { name: "Close database", exact: true }).click();
+  await releaseAppForWorker(page);
 
   const state = await runWorkerCommand(page, "state");
   const cash = state.accounts.find((account) => account.name === "Cash");
@@ -1582,7 +1568,7 @@ test("Home keeps currency summaries separate and switches the visible totals", a
 
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true }).click();
   await expect(page.getByText("Other currencies are totaled separately.", { exact: true })).toBeVisible();
-  await expect(page.getByText("No posted expenses in this period.", { exact: true })).toBeVisible();
+  await expect(page.getByText("No spending yet", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Currency USD", exact: true }).click();
   await expect(page.getByText("$12.34", { exact: true })).toHaveCount(3);
   await expect(page.getByRole("button", { name: /Posted expense, Foreign currency meal, −\$12\.34 USD/ })).toBeVisible();
@@ -1849,6 +1835,7 @@ test("Wallet shows net worth by currency and masks every total with balances", a
 test("Wallet groups and balance visibility persist as local preferences", async ({ page }) => {
   await fundedSetup(page);
   await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Wallet settings", exact: true }).click();
   await page.getByRole("button", { name: "Create a group", exact: true }).click();
   await page.getByLabel("Group name", { exact: true }).fill("Everyday");
   await page.getByRole("button", { name: "Create group", exact: true }).click();

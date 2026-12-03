@@ -84,10 +84,19 @@ async function finishSetup(page) {
  * @returns {Promise<void>} Resolves after the saved budget is visible.
  */
 async function setFixedBudget(page, category, amount) {
-  await page.getByRole("button", { name: `Set ${category} budget`, exact: true }).click();
+  await createCategoryBudget(page, category);
   await page.getByLabel("Budget amount", { exact: true }).fill(amount);
   await page.getByRole("button", { name: "Save budget", exact: true }).click();
   await expect(page.getByRole("button", { name: `Edit ${category} budget`, exact: true })).toBeVisible();
+}
+
+async function createCategoryBudget(page, category) {
+  await page.getByRole("button", { name: "Create budget", exact: true }).click();
+  await page.getByRole("button", { name: category, exact: true }).click();
+}
+
+async function openWallet(page) {
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
 }
 
 /** Open the budget list from the current account or account list.
@@ -157,12 +166,12 @@ test("monthly cycle preference changes budget periods and survives backup restor
   const nextStart = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + 1, 15));
   nextStart.setUTCDate(nextStart.getUTCDate() - 1);
   const period = `${startDate.toISOString().slice(0, 10)} to ${nextStart.toISOString().slice(0, 10)}`;
-  await page.getByRole("button", { name: "Set Food budget", exact: true }).click();
+  await createCategoryBudget(page, "Food");
   await page.getByLabel("Budget amount", { exact: true }).fill("1000");
   await page.getByRole("button", { name: "Save budget", exact: true }).click();
   await expect(page.getByText(period, { exact: false })).toBeVisible();
 
-  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  await openWallet(page);
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
@@ -189,7 +198,7 @@ test("monthly cycle preference changes budget periods and survives backup restor
 test("budget type, period, and rollover expose and retain their selected states", async ({ page }) => {
   await finishSetup(page);
   await openBudgets(page);
-  await page.getByRole("button", { name: "Set Food budget", exact: true }).click();
+  await createCategoryBudget(page, "Food");
 
   const fixed = page.getByRole("radio", { name: "Fixed amount", exact: true });
   const monthly = page.getByRole("radio", { name: "Monthly", exact: true });
@@ -233,7 +242,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
 
     await openBudgets(page);
     await setFixedBudget(page, "Food", "1000");
-    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+    await openWallet(page);
 
     await page.getByRole("button", { name: "View account Cash", exact: true }).click();
     await page.getByRole("button", { name: "Add expense", exact: true }).click();
@@ -269,7 +278,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     await openBudgets(page);
     await expect(page.getByText("2% used")).toBeVisible();
     await expect(page.getByText("₱980.00 remaining")).toBeVisible();
-    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+    await openWallet(page);
 
     await page.getByRole("button", { name: "Add wallet", exact: true }).click();
     await page.getByLabel("Account name", { exact: true }).fill("Reserve");
@@ -293,7 +302,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
 
     await openBudgets(page);
     await setFixedBudget(page, "Fees", "50");
-    await page.getByRole("button", { name: "Set Transport budget", exact: true }).click();
+    await createCategoryBudget(page, "Transport");
     await page.getByLabel("Budget amount", { exact: true }).fill("20");
     await page.getByRole("button", { name: "Save budget", exact: true }).click();
     await page.getByRole("button", { name: "Edit Fees budget", exact: true }).click();
@@ -302,9 +311,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     await page.getByRole("button", { name: "Save budget", exact: true }).click();
     await expect(page.getByText("10% used · ₱45.00 remaining", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
-    await page.getByRole("button", { name: "Database troubleshooting", exact: true }).click();
-    await page.getByRole("button", { name: "Close database", exact: true }).click();
+    await openWallet(page);
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });
@@ -320,7 +327,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     await expect(page.getByText("2% used")).toBeVisible();
     await expect(page.getByText("10% used · ₱45.00 remaining", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+    await openWallet(page);
     const downloadPromise = page.waitForEvent("download");
     await openDataManagement(page);
     await page.getByRole("button", { name: "Export backup", exact: true }).click();
@@ -344,8 +351,8 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     await expect(page.getByRole("alert")).toContainText("Use Remove budget to clear");
     await page.getByRole("button", { name: "Remove budget", exact: true }).click();
     await page.getByRole("button", { name: "Confirm remove budget", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Set Food budget", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Edit Food budget", exact: true })).toHaveCount(0);
+    await openWallet(page);
 
     const chooserPromise = page.waitForEvent("filechooser");
     await openDataManagement(page);
@@ -377,15 +384,15 @@ test("failed budget writes roll back and unchanged retries retain one operation"
   storageFault.current = "budget-outbox";
   await finishSetup(page);
   await openBudgets(page);
-  await page.getByRole("button", { name: "Set Food budget", exact: true }).click();
+  await createCategoryBudget(page, "Food");
   await page.getByLabel("Budget amount", { exact: true }).fill("1000");
   await page.getByRole("button", { name: "Save budget", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Simulated budget operation write failure");
 
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  await openWallet(page);
   await openBudgets(page);
-  await expect(page.getByRole("button", { name: "Set Food budget", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit Food budget", exact: true })).toHaveCount(0);
 });
 
 test("a lost save reply reuses its operation ID and creates one saved budget", async ({
@@ -395,14 +402,14 @@ test("a lost save reply reuses its operation ID and creates one saved budget", a
   storageFault.current = "budget-reply";
   await finishSetup(page);
   await openBudgets(page);
-  await page.getByRole("button", { name: "Set Food budget", exact: true }).click();
+  await createCategoryBudget(page, "Food");
   await page.getByLabel("Budget amount", { exact: true }).fill("1000");
   await page.getByRole("button", { name: "Save budget", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Simulated lost budget save reply");
   await page.getByRole("button", { name: "Save budget", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit Food budget", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  await openWallet(page);
   const downloadPromise = page.waitForEvent("download");
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
