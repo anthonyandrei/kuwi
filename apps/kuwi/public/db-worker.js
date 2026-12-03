@@ -1119,10 +1119,14 @@ async function validateBackup(backup) {
     throw Error("Backup data constraints failed: the currency definitions are unsupported.");
   const categoryById = new Map(categories.map((category) => [category.id, category]));
   const categoryLabels = new Set();
+  const categorySortOrders = new Set();
   for (const category of categories) {
     requireText(category.id, "categories.id");
     requireText(category.label, "categories.label");
     requireInteger(category.sort_order, "categories.sort_order", { minimum: 0 });
+    if (categorySortOrders.has(category.sort_order))
+      throw Error("Backup data constraints failed: categories contains duplicate sort_order values.");
+    categorySortOrders.add(category.sort_order);
     const label = category.label.trim();
     const normalizedLabel = label.toLocaleLowerCase();
     if (label !== category.label || label.length > 50 || categoryLabels.has(normalizedLabel))
@@ -1146,7 +1150,6 @@ async function validateBackup(backup) {
   requireUnique(adjustments, "id", "accountAdjustments");
   requireUnique(operations, "id", "pendingOperations");
   const categoryIds = requireUnique(categories, "id", "categories");
-  requireUnique(categories, "sort_order", "categories");
   const expenseIds = requireUnique(expenses, "id", "expenses");
   const pendingIds = requireUnique(pendingSync, "operation_id", "pendingSyncOperations");
   const transferIds = requireUnique(transfers, "id", "transfers");
