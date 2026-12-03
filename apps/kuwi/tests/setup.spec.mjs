@@ -805,7 +805,7 @@ test("JPY expense rounding uses whole yen in history and the derived balance", a
   await page.getByLabel("Expense amount", { exact: true }).fill("12.5");
   await page.getByLabel("Expense note", { exact: true }).fill("Train");
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
-  await expect(page.getByText(/(?:JP)?¥987/)).toBeVisible();
+  await expect(page.getByText(/(?:JP)?¥987/).last()).toBeVisible();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText(/(?:JP)?¥13/)).toBeVisible();
 });
