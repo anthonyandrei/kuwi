@@ -371,7 +371,7 @@ test("a populated legacy build updates on the same origin and reopens offline", 
     await page.getByLabel("Expense amount").fill("10");
     await page.getByLabel("Expense note").fill("After legacy update");
     await page.getByRole("button", { name: "Save expense" }).click();
-    await expect(page.getByText("₱1,224.56", { exact: true })).toBeVisible();
+    await expect(page.getByText("₱1,224.56", { exact: true }).last()).toBeVisible();
     await page.getByRole("button", { name: "Transaction history" }).click();
     await expect(page.getByText("After legacy update", { exact: true })).toBeVisible();
 
@@ -389,7 +389,7 @@ test("a populated legacy build updates on the same origin and reopens offline", 
     await page.getByLabel("Expense note").fill("Offline after legacy update");
     await expect(offlineExpenseAmount).toHaveValue("1");
     await page.getByRole("button", { name: "Save expense" }).click();
-    await expect(page.getByText("₱1,223.56", { exact: true })).toBeVisible();
+    await expect(page.getByText("₱1,223.56", { exact: true }).last()).toBeVisible();
     await page.getByRole("button", { name: "Transaction history" }).click();
     await expect(page.getByText("After legacy update", { exact: true })).toBeVisible();
     await expect(page.getByText("Offline after legacy update", { exact: true })).toBeVisible();
@@ -470,7 +470,7 @@ test("a legacy expense and backup survive the shell update", async ({
     });
     await page.getByLabel("Transfer date").fill(tomorrow);
     await page.getByRole("button", { name: "Save transfer" }).click();
-    await expect(page.getByText("₱1,120.00", { exact: true })).toBeVisible();
+    await expect(page.getByText("₱1,120.00", { exact: true }).last()).toBeVisible();
     await page.getByRole("button", { name: "Back to Wallet" }).click();
     await page.getByRole("button", { name: "View account Cash" }).click();
     await page.getByRole("button", { name: "Transaction history" }).click();
@@ -584,7 +584,7 @@ test("account forms show validation and allow changing an unlinked starting bala
   await page.getByLabel("Account name", { exact: true }).fill("Reserve");
   const newOpeningBalance = page.getByLabel("Opening balance (PHP)");
   await expect(newOpeningBalance).toHaveValue("0");
-  await newOpeningBalance.focus();
+  await newOpeningBalance.click();
   await expect.poll(() => newOpeningBalance.evaluate((input) => input.selectionStart === 0 && input.selectionEnd === input.value.length)).toBe(true);
   await page.keyboard.type("200");
   await expect(newOpeningBalance).toHaveValue("200");

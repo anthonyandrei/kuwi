@@ -133,7 +133,7 @@ export function BudgetWorkspace({
 }) {
   const draftKey = initialState.preferredCurrency ?? "default";
   const savedDraft = budgetDrafts.get(draftKey);
-  const [state, setState] = useState(initialState);
+  const state = initialState;
   const [form, setForm] = useState<BudgetForm | null>(savedDraft?.form ?? null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -147,10 +147,6 @@ export function BudgetWorkspace({
   useEffect(() => {
     budgetDrafts.set(draftKey, { form, cycleDay });
   }, [draftKey, form, cycleDay]);
-
-  useEffect(() => {
-    setState(initialState);
-  }, [initialState]);
 
   useEffect(() => {
     onFormStateChange(Boolean(form));
@@ -329,7 +325,6 @@ export function BudgetWorkspace({
         ...input,
         operationId,
       });
-      setState(result.state);
       onStateChange(result.state);
       setOperationAttempt(null);
       setForm(null);
@@ -355,7 +350,6 @@ export function BudgetWorkspace({
     setError("");
     try {
       const next = await database<BudgetState>("saveMonthlyCycleStartDay", { day: Number(cycleDay) });
-      setState(next);
       onStateChange(next);
     } catch (failure) {
       setError((failure as Error).message);
@@ -495,9 +489,8 @@ export function BudgetWorkspace({
             <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
           ) : null}
           <Text style={styles.note}>
-            {budgetCategoryIds.has(form.categoryId)
-              ? `Enter a ${form.type === "fixed" ? "budget amount" : "percentage"} above zero. To remove this limit, use Remove budget.`
-              : `Enter a ${form.type === "fixed" ? "budget amount" : "percentage"} above zero.`}
+            Eligible expenses in this category count toward this limit for each budget period.
+            {budgetCategoryIds.has(form.categoryId) ? " Use Remove budget to clear this limit." : ""}
           </Text>
           <Text style={styles.label}>Budget period</Text>
           <View style={styles.periods}>

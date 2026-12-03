@@ -64,7 +64,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         } else {
           await tabTo(input);
           await page.keyboard.press("ControlOrMeta+a");
-          await page.keyboard.type(value);
+          await page.keyboard.type(value, { delay: 20 });
         }
       };
       const replaceByTyping = async (label, value) => {
@@ -73,7 +73,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           await input.tap();
           await expect(input).toBeFocused();
           await expect.poll(() => input.evaluate((element) => element.selectionStart === 0 && element.selectionEnd === element.value.length)).toBe(true);
-          await page.keyboard.type(value);
+          await page.keyboard.type(value, { delay: 20 });
           await expect(input).toHaveValue(value);
           await page.setViewportSize({ ...viewport, height: 480 });
           await expect(button("Save changes")).toBeInViewport({ ratio: 1 });
@@ -81,7 +81,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         } else {
           await tabTo(input);
           await expect.poll(() => input.evaluate((element) => element.selectionStart === 0 && element.selectionEnd === element.value.length)).toBe(true);
-          await page.keyboard.type(value);
+          await page.keyboard.type(value, { delay: 20 });
         }
         await expect(input).toHaveValue(value);
       };
@@ -141,10 +141,24 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await expect(page.getByRole("navigation", { name: "Main navigation" })).toHaveCount(0);
         const budgetAmount = page.getByLabel("Budget amount", { exact: true });
         await budgetAmount.tap();
-        await page.setViewportSize({ ...viewport, height: 480 });
+        await page.setViewportSize({ ...viewport, height: 540 });
+        await expect.poll(() => budgetAmount.evaluate((field) => {
+          const scroll = document.getElementById("main-scroll");
+          return Boolean(scroll && field.getBoundingClientRect().bottom <= scroll.getBoundingClientRect().bottom);
+        })).toBe(true);
         await expect(button("Save budget")).toBeInViewport({ ratio: 1 });
+        const amountBox = await budgetAmount.boundingBox();
+        const saveBox = await button("Save budget").boundingBox();
+        expect(amountBox).not.toBeNull();
+        expect(saveBox).not.toBeNull();
+        expect(amountBox.y + amountBox.height).toBeLessThanOrEqual(saveBox.y);
+        await budgetAmount.fill("500");
+        await expect(page.getByText(/above zero/)).toHaveCount(0);
+        await expect(page.getByText("Eligible expenses in this category count toward this limit for each budget period.")).toBeVisible();
+        await activate(button("Save budget"));
+        await expect(page.getByRole("heading", { name: "Budgets", exact: true })).toBeInViewport();
+        await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
         await page.setViewportSize(viewport);
-        await activate(button("Cancel"));
       }
 
       await activate(nav("Wallet"));

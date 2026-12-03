@@ -197,6 +197,7 @@ export default function Home() {
   const [budgetState, setBudgetState] = useState<BudgetState | null>(null);
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [budgetFormOpen, setBudgetFormOpen] = useState(false);
+  const wasBudgetFormOpen = useRef(false);
   const [backupMessage, setBackupMessage] = useState("");
   const [backupCandidate, setBackupCandidate] = useState<{
     name: string;
@@ -746,6 +747,17 @@ export default function Home() {
   const directActivityEdit = routeView === "transaction-edit" && activeRoute.mode === "activity";
   const transferFromAccount = activeRoute.mode !== "wallet" && activeRoute.mode !== "quick";
   const dockedForm = ["quick-entry", "transaction-edit", "transfer"].includes(routeView) || (routeView === "budgets" && budgetFormOpen);
+  const onBudgetFormStateChange = useCallback((open: boolean) => {
+    if (!open && wasBudgetFormOpen.current) {
+      scrollPositions.current.set("budgets", 0);
+      if (pendingScrollRestore.current?.key === "budgets") pendingScrollRestore.current = null;
+      requestAnimationFrame(() => {
+        if (currentScrollKey.current === "budgets") scrollRef.current?.scrollTo({ y: 0, animated: false });
+      });
+    }
+    wasBudgetFormOpen.current = open;
+    setBudgetFormOpen(open);
+  }, []);
   // Mobile keyboards may resize or shift the visual viewport without resizing the page.
   useEffect(() => {
     if (!dockedForm) return;
@@ -753,8 +765,17 @@ export default function Home() {
     const root = document.documentElement;
     function update() {
       if (!viewport) return;
+      const previousHeight = Number.parseFloat(root.style.getPropertyValue("--kuwi-form-height")) || viewport.height;
       root.style.setProperty("--kuwi-form-height", `${viewport.height}px`);
       root.style.setProperty("--kuwi-form-top", `${viewport.offsetTop}px`);
+      if (viewport.height < previousHeight) {
+        requestAnimationFrame(() => {
+          const focusedField = document.activeElement;
+          if (focusedField instanceof HTMLElement && document.getElementById("main-scroll")?.contains(focusedField)) {
+            focusedField.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
+        });
+      }
     }
     function submitFromKeyboard(event: KeyboardEvent) {
       if (event.repeat || event.key !== "Enter" || (!event.ctrlKey && !event.metaKey)) return;
@@ -939,7 +960,7 @@ export default function Home() {
               <BudgetWorkspace
                 initialState={budgetState}
                 onStateChange={setBudgetState}
-                onFormStateChange={setBudgetFormOpen}
+                onFormStateChange={onBudgetFormStateChange}
               />
             ) : transferOpen && selectedAccount && routeView === "transfer" ? (
               <TransferWorkspace
@@ -1159,6 +1180,7 @@ export default function Home() {
                               accessibilityHint={accountFieldError?.field === "balance" ? accountFieldError.message : undefined}
                               value={accountBalance}
                               selectTextOnFocus
+                              onFocus={() => requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`input[aria-label="Current balance (${accountCurrency})"]`)?.select())}
                               onChangeText={(value) => { setAccountBalance(cleanAmountInput(value, accountCurrency)); if (accountFieldError?.field === "balance") setAccountFieldError(null); }}
                               keyboardType="decimal-pad"
                               style={s.input}
@@ -1177,6 +1199,7 @@ export default function Home() {
                       accessibilityHint={accountFieldError?.field === "balance" ? accountFieldError.message : undefined}
                       value={accountBalance}
                       selectTextOnFocus
+                      onFocus={() => requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`input[aria-label="Opening balance (${accountCurrency})"]`)?.select())}
                       onChangeText={(value) => { setAccountBalance(cleanAmountInput(value, accountCurrency)); if (accountFieldError?.field === "balance") setAccountFieldError(null); }}
                       keyboardType="decimal-pad"
                       editable={accountForm.mode === "create" || !accountForm.account.has_activity}
@@ -1399,6 +1422,7 @@ export default function Home() {
                   value={amount}
                   onChangeText={setAmount}
                   selectTextOnFocus
+                  onFocus={() => requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`input[aria-label="Opening balance (${currency})"]`)?.select())}
                   keyboardType="decimal-pad"
                   style={s.input}
                 />

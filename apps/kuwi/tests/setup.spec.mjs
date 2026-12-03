@@ -666,7 +666,8 @@ test("JPY income rounds to whole yen in history and the derived balance", async 
   await page.getByLabel("Income note", { exact: true }).fill("Interest");
   await page.getByRole("button", { name: "Save income", exact: true }).click();
 
-  await expect(page.getByText(/(?:JP)?¥1,013/)).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Balance is now ¥1,013");
+  await expect(page.getByText("¥1,013", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText(/(?:JP)?¥13/)).toBeVisible();
 });
@@ -982,13 +983,13 @@ test("income and expense records survive full offline browser closure and allow 
     await page.getByLabel("Expense note", { exact: true }).fill("Coffee");
     await page.getByRole("button", { name: "Food", exact: true }).click();
     await page.getByRole("button", { name: "Save expense", exact: true }).click();
-    await expect(page.getByText("₱987.65", { exact: true })).toBeVisible();
+    await expect(page.getByRole("status")).toContainText("Balance is now ₱987.65");
     await page.getByRole("button", { name: "Add income", exact: true }).click();
     await page.getByLabel("Income amount", { exact: true }).fill("20");
     await page.getByLabel("Income note", { exact: true }).fill("Paycheck");
     await page.getByRole("button", { name: "Bonus", exact: true }).click();
     await page.getByRole("button", { name: "Save income", exact: true }).click();
-    await expect(page.getByText("₱1,007.65", { exact: true })).toBeVisible();
+    await expect(page.getByRole("status")).toContainText("Balance is now ₱1,007.65");
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });
@@ -1008,7 +1009,7 @@ test("income and expense records survive full offline browser closure and allow 
     await page.getByLabel("Income amount", { exact: true }).fill("2.35");
     await page.getByLabel("Income note", { exact: true }).fill("Interest");
     await page.getByRole("button", { name: "Save income", exact: true }).click();
-    await expect(page.getByText("₱1,010.00", { exact: true })).toBeVisible();
+    await expect(page.getByRole("status")).toContainText("Balance is now ₱1,010.00");
     await page.getByRole("button", { name: "Transaction history", exact: true }).click();
     await expect(page.getByText("Coffee", { exact: true })).toBeVisible();
     await expect(page.getByText("Paycheck", { exact: true })).toBeVisible();
@@ -1403,7 +1404,8 @@ test("JPY expenses and transfers use whole yen in history and derived balances",
   await page.getByLabel("Expense amount", { exact: true }).fill("12.5");
   await page.getByLabel("Expense note", { exact: true }).fill("Train");
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
-  await expect(page.getByText(/(?:JP)?¥987/)).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Balance is now ¥987");
+  await expect(page.getByText("¥987", { exact: true }).last()).toBeVisible();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText(/(?:JP)?¥13/)).toBeVisible();
 
@@ -1418,7 +1420,7 @@ test("JPY expenses and transfers use whole yen in history and derived balances",
   await expect(page.getByLabel("Transfer amount", { exact: true })).toHaveValue("12");
   await page.getByLabel("Transfer amount", { exact: true }).fill("13");
   await page.getByRole("button", { name: "Save transfer", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Cash balance is now ¥974 JPY");
+  await expect(page.getByRole("status").filter({ hasText: "Transfer saved" })).toContainText("Cash balance is now ¥974 JPY");
   await expect(page.getByText("¥974", { exact: true }).filter({ visible: true })).toBeVisible();
   await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Savings", exact: true })).toContainText(/¥13/);

@@ -100,11 +100,11 @@ export default function Html({ children }: PropsWithChildren) {
             height: var(--kuwi-form-height, 100dvh);
             overflow: hidden;
           }
-          /* RN Web transforms ScrollView, which would otherwise trap the fixed Save action. */
+          /* Leave clear space for the fixed Save action outside the scrolling form. */
           #quick-entry-app-frame > #main-scroll {
             flex: 0 1 auto !important;
-            height: calc(var(--kuwi-form-height, 100dvh) - 76px - env(safe-area-inset-bottom, 0px)) !important;
-            max-height: calc(var(--kuwi-form-height, 100dvh) - 76px - env(safe-area-inset-bottom, 0px)) !important;
+            height: calc(var(--kuwi-form-height, 100dvh) - 96px - env(safe-area-inset-bottom, 0px)) !important;
+            max-height: calc(var(--kuwi-form-height, 100dvh) - 96px - env(safe-area-inset-bottom, 0px)) !important;
             margin-bottom: 0 !important;
             transform: none !important;
           }
