@@ -78,15 +78,6 @@ function SpendingChart({ categories }: { categories: { key: string; label: strin
   );
 }
 
-function HistoryIcon() {
-  return (
-    <Svg width={20} height={20} viewBox="0 0 24 24" accessible={false}>
-      <Path d="M3.5 8H8V3.5M4.1 8a8.5 8.5 0 1 1-1 7.4" fill="none" stroke="var(--kuwi-ink)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M12 7v5l3.5 2" fill="none" stroke="var(--kuwi-ink)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
 function SpendingEmptyIcon() {
   return (
     <Svg width={26} height={26} viewBox="0 0 24 24" accessible={false}>
@@ -107,6 +98,7 @@ type TimelineItem = {
   amount: string;
   planned: boolean;
   relatedAccountId?: string;
+  editId?: string;
 };
 
 /** Merge finance rows into the most recent twelve dated activity entries.
@@ -130,6 +122,7 @@ function timelineItems(
     subtitle: `${item.account_name} · ${item.category_label ?? (item.kind === "income" ? "Income" : "Expense")}`,
     amount: `${item.kind === "income" ? "+" : "−"}${formattedMoney(item.planned ? item.planned_amount_minor ?? item.amount_minor : item.amount_minor, item.currency_code, item.decimal_places)} ${item.currency_code}`,
     planned: Boolean(item.planned),
+    editId: item.transfer_id ? undefined : item.id,
   }));
   const transferItems = transfers.map((item): TimelineItem => ({
     id: `transfer:${item.id}`,
@@ -179,7 +172,6 @@ export function HomeWorkspace({
 }) {
   const width = useWindowDimensions().width;
   const compact = width < 360;
-  const wide = width >= 768;
   const [period, setPeriod] = useState<HomePeriod>("weekly");
   const [pinnedActivityId, setPinnedActivityId] = useState<string | null>(null);
   const [currency, setCurrency] = useState(() => {
@@ -239,20 +231,20 @@ export function HomeWorkspace({
   }, [savedActivity, recent]);
 
   return (
-    <View style={styles.workspace}>
-      <View style={styles.header}>
+    <View nativeID="home-workspace" style={styles.workspace}>
+      <View nativeID="home-heading" style={styles.header}>
         <View style={styles.headerCopy}>
           <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>Home</Text>
           <Text style={styles.note}>Welcome back, {dashboard.preferred_name}.</Text>
         </View>
-        {wide ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Add transaction" onPress={onAddTransaction} style={styles.headerAction}>
-            <Text style={styles.primaryButtonText}>Add transaction</Text>
+        {dashboard.accounts.length ? (
+          <Pressable accessibilityRole="button" onPress={onAddTransaction} style={styles.headerAction}>
+            <Text style={styles.primaryButtonText}>Log expense</Text>
           </Pressable>
         ) : null}
       </View>
 
-      <View style={styles.netWorthCard}>
+      <View nativeID="home-net-worth" style={styles.netWorthCard}>
         <View style={styles.netWorthIntro}>
           <View style={styles.netWorthCopy}>
             <Text accessibilityRole="header" style={styles.netWorthTitle}>Net worth</Text>
@@ -281,12 +273,12 @@ export function HomeWorkspace({
         {netWorthByCurrency.size > 1 ? <Text style={styles.netWorthNote}>Each currency is shown separately.</Text> : null}
       </View>
 
-      <View style={[styles.overview, wide && styles.overviewWide]}>
-      <View style={[styles.section, wide && styles.overviewItem]}>
+      <View nativeID="home-overview" style={styles.overview}>
+      <View nativeID="home-recent" style={styles.section}>
         <View style={styles.sectionHeading}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Recent activity</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="All activity" onPress={onOpenAllActivity} style={styles.smallAction}>
-            <HistoryIcon />
+          <Pressable accessibilityRole="button" onPress={onOpenAllActivity} style={styles.backAction}>
+            <Text style={styles.smallActionText}>All activity</Text>
           </Pressable>
         </View>
         {savedActivity ? <Text accessibilityRole="status" style={styles.saveAnnouncement}>{savedActivity.message}</Text> : null}
@@ -294,15 +286,11 @@ export function HomeWorkspace({
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>Nothing recorded yet</Text>
             <Text style={styles.note}>{dashboard.accounts.length ? "Add an income or expense and it will appear here." : "Add an account in Wallet to start tracking activity."}</Text>
-            {dashboard.accounts.length ? (
-              <Pressable accessibilityRole="button" onPress={onAddTransaction} style={styles.primaryButton}>
-                <Text style={styles.primaryButtonText}>Add transaction</Text>
-              </Pressable>
-            ) : (
+            {!dashboard.accounts.length ? (
               <Pressable accessibilityRole="button" onPress={onOpenWallet} style={styles.primaryButton}>
                 <Text style={styles.primaryButtonText}>Add an account</Text>
               </Pressable>
-            )}
+            ) : null}
           </View>
         ) : (
           <View style={styles.timeline}>
@@ -338,7 +326,7 @@ export function HomeWorkspace({
         )}
       </View>
 
-      <View style={[styles.summary, wide && styles.overviewItem, compact && styles.summaryCompact]}>
+      <View nativeID="home-spending" style={[styles.summary, compact && styles.summaryCompact]}>
         <View accessibilityRole="group" accessibilityLabel="Spending period for summary and details" style={styles.periods}>
           {periodOptions.map((option) => (
             <Pressable key={option.key} accessibilityRole="button" aria-pressed={period === option.key} onPress={() => setPeriod(option.key)} style={[styles.periodButton, period === option.key && styles.periodSelected]}>
@@ -358,7 +346,7 @@ export function HomeWorkspace({
 
       </View>
 
-      <View style={styles.section}>
+      <View nativeID="home-spending-details" style={styles.section}>
         <View style={styles.sectionHeading}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Spending details</Text>
         </View>
@@ -432,15 +420,21 @@ export function HomeWorkspace({
 /** Show every transaction and transfer with account and posting filters.
  * @param dashboard - Complete finance history and the accounts it references.
  * @param onOpenHistory - Opens the matching account history focused on this row.
+ * @param onEdit - Opens an expense or income editor directly from the list.
+ * @param confirmation - Reports the result of the last edit or quick entry on this screen.
  * @param onBack - Returns to Home.
  */
 export function AllActivityWorkspace({
   dashboard,
   onOpenHistory,
+  onEdit,
+  confirmation,
   onBack,
 }: {
   dashboard: HomeDashboard;
   onOpenHistory: (accountId: string, transactionId?: string) => void;
+  onEdit: (accountId: string, transactionId: string) => void;
+  confirmation?: string;
   onBack: () => void;
 }) {
   const [accountId, setAccountId] = useState("all");
@@ -466,6 +460,8 @@ export function AllActivityWorkspace({
           <Text style={styles.smallActionText}>Back to Home</Text>
         </Pressable>
       </View>
+
+      {confirmation ? <Text accessibilityRole="status" style={styles.saveAnnouncement}>{confirmation}</Text> : null}
 
       <View style={styles.activityFilter}>
         <Text style={styles.filterLabel}>Wallet</Text>
@@ -528,16 +524,22 @@ export function AllActivityWorkspace({
             <View key={date} style={styles.timelineDay}>
               <Text style={styles.dateHeading}>{dateLabel(date)}</Text>
               {items.map((item) => {
+                const { editId } = item;
+                const openItem = () => {
+                  if (editId && !item.planned) onEdit(item.accountId, editId);
+                  else onOpenHistory(relatedAccount, item.id);
+                };
                 const relatedAccount = accountId !== "all" && item.relatedAccountId === accountId
                   ? accountId
                   : item.accountId;
                 return (
+                  <View key={item.id} style={styles.actionRow}>
                   <Pressable
-                    key={item.id}
+                    nativeID={`activity-${item.id}`}
                     accessibilityRole="button"
                     accessibilityLabel={`${item.planned ? "Planned" : "Posted"} ${item.kind}, ${item.title}, ${item.amount}, ${item.subtitle}, ${dateLabel(item.date)}`}
-                    onPress={() => onOpenHistory(relatedAccount, item.id)}
-                    style={styles.timelineItem}
+                    onPress={openItem}
+                    style={[styles.timelineItem, styles.actionRowContent]}
                   >
                     <View style={styles.timelineMark}>
                       <View style={[styles.timelineDot, item.kind === "income" ? styles.incomeDot : item.kind === "transfer" ? styles.transferDot : styles.expenseDot]} />
@@ -552,6 +554,12 @@ export function AllActivityWorkspace({
                       <Text style={item.planned ? styles.plannedLabel : styles.postedLabel}>{item.planned ? "Planned" : "Posted"}</Text>
                     </View>
                   </Pressable>
+                  {editId ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${item.title}`} onPress={() => onEdit(item.accountId, editId)} style={styles.editAction}>
+                      <Text style={styles.smallActionText}>Edit</Text>
+                    </Pressable>
+                  ) : null}
+                  </View>
                 );
               })}
             </View>
@@ -565,8 +573,9 @@ export function AllActivityWorkspace({
 const styles = StyleSheet.create({
   workspace: { gap: 22 },
   overview: { gap: 20 },
-  overviewWide: { flexDirection: "row", alignItems: "flex-start" },
-  overviewItem: { flex: 1 },
+  actionRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  actionRowContent: { flex: 1, minWidth: 0 },
+  editAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
   header: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 },
   headerCopy: { flex: 1, minWidth: 160, gap: 2 },
   title: { color: ink, fontFamily: "system-ui", fontSize: 32, lineHeight: 38, fontWeight: "800" },
@@ -579,7 +588,7 @@ const styles = StyleSheet.create({
   netWorthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "var(--kuwi-divider)" },
   netWorthCurrencyCopy: { flex: 1, gap: 2 },
   netWorthCurrency: { color: "var(--kuwi-secondary-text)", fontSize: 12, lineHeight: 17, fontWeight: "800", letterSpacing: 0.4 },
-  netWorthAmount: { flexShrink: 1, color: ink, fontSize: 22, lineHeight: 28, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  netWorthAmount: { flexShrink: 1, color: ink, fontSize: 27, lineHeight: 34, fontWeight: "800", fontVariant: ["tabular-nums"] },
   netWorthDetail: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 18 },
   section: { gap: 12 },
   summary: { gap: 8, padding: 24, borderRadius: 26, backgroundColor: "var(--kuwi-summary)" },
@@ -617,7 +626,6 @@ const styles = StyleSheet.create({
   emptySpendingIcon: { width: 48, height: 48, alignItems: "center", justifyContent: "center", borderRadius: 16, backgroundColor: "var(--kuwi-selected)" },
   emptySpendingCopy: { flex: 1, minWidth: 150, gap: 4 },
   emptyTitle: { color: ink, fontSize: 18, lineHeight: 24, fontWeight: "700" },
-  smallAction: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
   backAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
   smallActionText: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "700" },
   activityFilter: { gap: 8 },

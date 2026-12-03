@@ -89,15 +89,22 @@ export default function Html({ children }: PropsWithChildren) {
           html, body, #root { min-height: 100%; background: var(--kuwi-page); color: var(--kuwi-ink); }
           body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; }
           :focus-visible { outline: 3px solid #528237; outline-offset: 3px; }
+          #route-heading:focus { outline: none; }
           @media (prefers-color-scheme: dark) { :focus-visible { outline-color: #9fe870; } }
           #main-navigation-pill { backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
           @media (prefers-reduced-transparency: reduce) { #main-navigation-pill { background: var(--kuwi-surface); } }
-          #quick-entry-app-frame { height: 100vh; height: 100dvh; overflow: hidden; }
+          #quick-entry-app-frame {
+            position: fixed;
+            inset: var(--kuwi-form-top, 0px) 0 auto;
+            min-height: 0;
+            height: var(--kuwi-form-height, 100dvh);
+            overflow: hidden;
+          }
           /* RN Web transforms ScrollView, which would otherwise trap the fixed Save action. */
           #quick-entry-app-frame > #main-scroll {
             flex: 0 1 auto !important;
-            height: calc(100dvh - 86px - env(safe-area-inset-bottom, 0px)) !important;
-            max-height: calc(100dvh - 86px - env(safe-area-inset-bottom, 0px)) !important;
+            height: calc(var(--kuwi-form-height, 100dvh) - 76px - env(safe-area-inset-bottom, 0px)) !important;
+            max-height: calc(var(--kuwi-form-height, 100dvh) - 76px - env(safe-area-inset-bottom, 0px)) !important;
             margin-bottom: 0 !important;
             transform: none !important;
           }
@@ -106,11 +113,33 @@ export default function Html({ children }: PropsWithChildren) {
             z-index: 10;
             left: max(20px, env(safe-area-inset-left, 0px));
             right: max(20px, env(safe-area-inset-right, 0px));
-            bottom: max(16px, env(safe-area-inset-bottom, 0px));
+            top: calc(var(--kuwi-form-top, 0px) + var(--kuwi-form-height, 100dvh) - 66px - env(safe-area-inset-bottom, 0px));
             max-width: 440px;
             margin-left: auto;
             margin-right: auto;
             box-shadow: 0 8px 22px color-mix(in srgb, var(--kuwi-ink) 20%, transparent);
+          }
+          #entry-keyboard-shortcut { display: none; }
+          @media (min-width: 768px) {
+            #transfer-accounts { flex-direction: row; }
+            #entry-keyboard-shortcut { display: block; }
+          }
+          @media (min-width: 1040px) {
+            #home-workspace {
+              display: grid;
+              grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
+              grid-template-rows: auto auto 1fr auto;
+              align-items: start;
+              gap: 24px 32px;
+            }
+            #home-overview { display: contents; }
+            #home-heading { grid-column: 1 / -1; }
+            #home-net-worth { grid-column: 1; grid-row: 2; }
+            #home-spending { grid-column: 1; grid-row: 3; }
+            #home-recent { grid-column: 2; grid-row: 2 / 4; }
+            #home-spending-details { grid-column: 1 / -1; }
+            [id^="wallet-group-"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            #budget-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
           }
           [aria-invalid="true"] { border-color: var(--kuwi-error-fg) !important; }
           [role="button"], [role="radio"], [role="checkbox"] {

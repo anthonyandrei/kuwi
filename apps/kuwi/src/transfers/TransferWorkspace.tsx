@@ -52,20 +52,23 @@ function formatMoney(minor: number, currency: string, digits: number): string {
  * @param accounts - Local accounts with ledger-derived balances and currency precision.
  * @param initialAccount - Account selected before opening this workspace.
  * @param onBack - Return without changing the ledger.
- * @param onTransfer - Publish the atomic result after storage confirms the save.
+ * @param backLabel - Name the workspace that opened the form.
+ * @param onTransfer - Publish the atomic result and receipt after storage confirms the save.
  * @returns The transfer form with eligible destinations, conversion entry, and source fee; draft values survive same-session route changes.
  */
 export function TransferWorkspace({
   accounts,
   initialAccount,
   onBack,
+  backLabel,
   onTransfer,
   balancesHidden = false,
 }: {
   accounts: Account[];
   initialAccount: Account;
   onBack: () => void;
-  onTransfer: (result: CreateTransferResult) => void;
+  backLabel: string;
+  onTransfer: (result: CreateTransferResult, receipt: string) => void;
   balancesHidden?: boolean;
 }) {
   const draftKey = initialAccount.id;
@@ -77,7 +80,7 @@ export function TransferWorkspace({
     item.id !== selectedSource?.id && item.type === "debit",
   );
   const [toAccountId, setToAccountId] = useState(savedDraft?.toAccountId ?? "");
-  const selectedDestination = destinations.find((item) => item.id === toAccountId) ?? destinations[0];
+  const selectedDestination = destinations.find((item) => item.id === toAccountId) ?? (destinations.length === 1 ? destinations[0] : undefined);
   const [amount, setAmount] = useState(savedDraft?.amount ?? "");
   const [receivedAmount, setReceivedAmount] = useState(savedDraft?.receivedAmount ?? "");
   const [exchangeRate, setExchangeRate] = useState(savedDraft?.exchangeRate ?? "1");
@@ -213,7 +216,17 @@ export function TransferWorkspace({
       const result = await saveTransfer({ operationId: operation.current.id, ...payload });
       operation.current = null;
       transferDrafts.delete(draftKey);
-      onTransfer(result);
+      const sent = formatMoney(sourceAmountMinor, sourceCurrency, sourceDigits);
+      const received = formatMoney(receivedAmountMinor, destinationCurrency, destinationDigits);
+      const feeText = feeMinor ? ` Fee ${formatMoney(feeMinor, sourceCurrency, sourceDigits)} ${sourceCurrency}.` : " No fee.";
+      const moved = sameCurrency
+        ? `${sent} ${sourceCurrency} from ${selectedSource.name} to ${selectedDestination.name}.`
+        : `${sent} ${sourceCurrency} from ${selectedSource.name}. ${selectedDestination.name} received ${received} ${destinationCurrency}.`;
+      const balances = balancesHidden ? "" : result.accounts
+        .filter(({ id }) => id === selectedSource.id || id === selectedDestination.id)
+        .map((account) => ` ${account.name} balance is now ${formatMoney(account.balance_minor, account.currency_code, account.decimal_places)} ${account.currency_code}.`)
+        .join("");
+      onTransfer(result, `Transfer saved. ${moved}${feeText}${balances}`);
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -238,8 +251,16 @@ export function TransferWorkspace({
       "aria-label": "From account",
       value: selectedSource?.id ?? "",
       onChange: (event: { currentTarget: { value: string } }) => {
+        const nextSource = sources.find(({ id }) => id === event.currentTarget.value);
+        if (nextSource?.currency_code !== sourceCurrency) {
+          setAmount("");
+          setFee("");
+        }
         setFromAccountId(event.currentTarget.value);
         setToAccountId("");
+        setReceivedAmount("");
+        setExchangeRate("1");
+        setConversionMode("rate");
       },
       style: selectStyle,
     },
@@ -250,9 +271,15 @@ export function TransferWorkspace({
     {
       "aria-label": "To account",
       value: selectedDestination?.id ?? "",
-      onChange: (event: { currentTarget: { value: string } }) => setToAccountId(event.currentTarget.value),
+      onChange: (event: { currentTarget: { value: string } }) => {
+        setToAccountId(event.currentTarget.value);
+        setReceivedAmount("");
+        setExchangeRate("1");
+        setConversionMode("rate");
+      },
       style: selectStyle,
     },
+    createElement("option", { value: "", disabled: true }, "Choose an account"),
     ...destinations.map((item) => createElement("option", { key: item.id, value: item.id }, item.name)),
   );
   const sourceAmountLabel = sourceAmountMinor === null ? "Enter a valid source amount." :
@@ -266,10 +293,10 @@ export function TransferWorkspace({
   return (
     <View style={styles.content}>
       <Pressable accessibilityRole="button" onPress={onBack} style={styles.back}>
-        <Text style={styles.backText}>Back to account</Text>
+        <Text style={styles.backText}>{backLabel}</Text>
       </Pressable>
       <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>Transfer between accounts</Text>
-      <Text style={styles.copy}>Enter the conversion rate manually. Kuwi saves transfers offline.</Text>
+      {!sameCurrency ? <Text style={styles.copy}>Enter the exchange rate or the amount received.</Text> : null}
       {selectedSource ? (
         <View style={styles.available}>
           <Text style={styles.label}>{selectedSource.type === "credit" ? "Available credit" : "Available balance"}</Text>
@@ -281,10 +308,16 @@ export function TransferWorkspace({
       {!destinations.length ? (
         <Text style={styles.hint}>Add a debit account to receive this transfer.</Text>
       ) : null}
-      <Text style={styles.label}>From account</Text>
-      {sourceSelect}
-      <Text style={styles.label}>To account</Text>
-      {destinationSelect}
+      <View nativeID="transfer-accounts" style={styles.fields}>
+        <View style={styles.field}>
+          <Text style={styles.label}>From account{selectedSource ? ` (${sourceCurrency})` : ""}</Text>
+          {sourceSelect}
+        </View>
+        <View style={styles.field}>
+          <Text style={styles.label}>To account{selectedDestination ? ` (${destinationCurrency})` : ""}</Text>
+          {destinationSelect}
+        </View>
+      </View>
       <Text style={styles.label}>Amount sent ({sourceCurrency})</Text>
       <TextInput
         accessibilityLabel="Transfer amount"
@@ -330,6 +363,20 @@ export function TransferWorkspace({
           {fieldError?.field === "received" ? <Text accessibilityRole="alert" style={styles.error}>{fieldError.message}</Text> : null}
         </>
       ) : null}
+      <View accessibilityLabel="Transfer summary" style={styles.summary}>
+        {selectedSource && selectedDestination ? <Text style={styles.label}>{selectedSource.name} to {selectedDestination.name}</Text> : null}
+        <Text style={styles.summaryText}>{sourceAmountLabel}</Text>
+        {!sameCurrency ? <Text style={styles.summaryText}>{receivedAmountLabel}</Text> : null}
+        {!sameCurrency && effectiveRate !== null ? (
+          <Text style={styles.summaryText}>Rate: 1 {sourceCurrency} = {effectiveRate.toString()} {destinationCurrency}</Text>
+        ) : null}
+        <Text style={styles.summaryText}>
+          {feeMinorForSummary === 0 ? "No fee" : feeMinorForSummary === null ? "Enter a valid fee." : `Fee ${formatMoney(feeMinorForSummary, sourceCurrency, sourceDigits)} ${sourceCurrency}`}
+        </Text>
+        {feeMinorForSummary ? <Text style={styles.summaryText}>
+          Total deducted {totalDeductionMinor === null ? "pending valid amount" : formatMoney(totalDeductionMinor, sourceCurrency, sourceDigits)}
+        </Text> : null}
+      </View>
       <Text style={styles.label}>Fee ({sourceCurrency}, optional)</Text>
       <TextInput
         accessibilityLabel="Transfer fee (optional)"
@@ -360,27 +407,18 @@ export function TransferWorkspace({
         placeholder="Optional note"
         style={styles.input}
       />
-      <View accessibilityLabel="Transfer summary" style={styles.summary}>
-        <Text style={styles.summaryText}>{sourceAmountLabel}</Text>
-        {!sameCurrency ? <Text style={styles.summaryText}>{receivedAmountLabel}</Text> : null}
-        {!sameCurrency && effectiveRate !== null ? (
-          <Text style={styles.summaryText}>Rate: 1 {sourceCurrency} = {effectiveRate.toString()} {destinationCurrency}</Text>
-        ) : null}
-        <Text style={styles.summaryText}>
-          Fee: {formatMoney(feeMinorForSummary ?? 0, sourceCurrency, sourceDigits)} {sourceCurrency}
-        </Text>
-        <Text style={styles.summaryText}>
-          Total source deduction: {totalDeductionMinor === null ? "Enter a valid amount." : formatMoney(totalDeductionMinor, sourceCurrency, sourceDigits)}
-        </Text>
-      </View>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={saving ? "Saving…" : "Save transfer"}
+        accessibilityHint="Keyboard shortcut Control or Command plus Enter"
+        nativeID="quick-entry-save"
         disabled={saving || !selectedDestination}
         onPress={() => void submitTransfer()}
         style={[styles.saveButton, (saving || !selectedDestination) && styles.disabled]}
       >
         <Text style={styles.saveText}>{saving ? "Saving…" : "Save transfer"}</Text>
+        {!saving ? <Text nativeID="entry-keyboard-shortcut" style={styles.saveShortcut}>Ctrl or ⌘ + Enter</Text> : null}
       </Pressable>
       <Pressable accessibilityRole="button" disabled={saving} onPress={() => {
         transferDrafts.delete(draftKey);
@@ -403,6 +441,8 @@ export function TransferWorkspace({
 
 const styles = StyleSheet.create({
   content: { gap: 16 },
+  fields: { gap: 12 },
+  field: { flex: 1, minWidth: 0, gap: 6 },
   back: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
   backText: { color: accentText, fontSize: 15, fontWeight: "700" },
   title: { color: ink, fontFamily: "system-ui", fontSize: 28, lineHeight: 34, fontWeight: "800" },
@@ -426,6 +466,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   saveText: { color: "var(--kuwi-accent-on)", fontSize: 16, fontWeight: "700" },
+  saveShortcut: { fontSize: 11, color: "var(--kuwi-accent-on)" },
   disabled: { opacity: 0.55 },
   hint: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19 },
   error: { padding: 14, borderRadius: 12, color: "var(--kuwi-error-fg)", backgroundColor: "var(--kuwi-error-bg)" },

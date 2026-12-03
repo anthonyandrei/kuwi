@@ -51,12 +51,13 @@ function NavigationIcon({
   name,
   selected = false,
 }: {
-  name: "home" | "wallet" | "budgets" | "add";
+  name: "home" | "activity" | "wallet" | "budgets" | "add";
   selected?: boolean;
 }) {
   const stroke = name === "add" ? "var(--kuwi-accent-on)" : selected ? accentText : "var(--kuwi-secondary-text)";
   const paths = {
     home: "M3 10 12 3l9 7M5.5 9v11h13V9M9.5 20v-7h5v7",
+    activity: "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
     wallet: "M4 7a2 2 0 0 1 2-2h14v14H6a2 2 0 0 1-2-2zM4 8h16",
     budgets: "M12 3a9 9 0 1 0 9 9M12 7v5l3 2",
     add: "M12 5v14M5 12h14",
@@ -187,8 +188,10 @@ export default function Home() {
   const [historyReturnRoute, setHistoryReturnRoute] = useState<AppRoute>({ view: "account" });
   const [balancesHidden, setBalancesHidden] = useState(readWalletBalancesHidden);
   const [savedActivity, setSavedActivity] = useState<{ id: string; message: string } | null>(null);
+  const [transferReceipt, setTransferReceipt] = useState("");
   const [quickEntry, setQuickEntry] = useState(false);
   const quickEntryReturnView = useRef<{ view: string; accountId?: string }>({ view: "home" });
+  const [quickTransferReturnAccount, setQuickTransferReturnAccount] = useState<string>();
   const [transactionMode, setTransactionMode] = useState<"expense" | "income" | "history" | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [budgetState, setBudgetState] = useState<BudgetState | null>(null);
@@ -739,6 +742,40 @@ export default function Home() {
   );
   const mainWorkspace = ["home", "activity", "accounts", "account", "budgets"].includes(routeView);
   const budgetsSelected = routeView === "budgets";
+  const directActivityEdit = routeView === "transaction-edit" && activeRoute.mode === "activity";
+  const transferFromAccount = activeRoute.mode !== "wallet" && activeRoute.mode !== "quick";
+  const dockedForm = ["quick-entry", "transaction-edit", "transfer"].includes(routeView);
+  // Mobile keyboards may resize or shift the visual viewport without resizing the page.
+  useEffect(() => {
+    if (!dockedForm) return;
+    const viewport = window.visualViewport;
+    const root = document.documentElement;
+    function update() {
+      if (!viewport) return;
+      root.style.setProperty("--kuwi-form-height", `${viewport.height}px`);
+      root.style.setProperty("--kuwi-form-top", `${viewport.offsetTop}px`);
+    }
+    function submitFromKeyboard(event: KeyboardEvent) {
+      if (event.repeat || event.key !== "Enter" || (!event.ctrlKey && !event.metaKey)) return;
+      const save = document.getElementById("quick-entry-save");
+      if (!save || save.getAttribute("aria-disabled") === "true") return;
+      event.preventDefault();
+      event.stopPropagation();
+      save.click();
+    }
+    update();
+    viewport?.addEventListener("resize", update);
+    viewport?.addEventListener("scroll", update);
+    // Capture the shortcut before an input or pressable handles Enter itself.
+    window.addEventListener("keydown", submitFromKeyboard, true);
+    return () => {
+      viewport?.removeEventListener("resize", update);
+      viewport?.removeEventListener("scroll", update);
+      window.removeEventListener("keydown", submitFromKeyboard, true);
+      root.style.removeProperty("--kuwi-form-height");
+      root.style.removeProperty("--kuwi-form-top");
+    };
+  }, [dockedForm]);
   function restorePendingScroll() {
     const target = pendingScrollRestore.current;
     if (!target || target.key !== currentScrollKey.current || scrollContentHeight.current <= target.y) return;
@@ -748,10 +785,20 @@ export default function Home() {
   /** Push a main Home or Wallet route when it differs from the current route.
    * @param view - Destination main workspace.
    */
-  function navigateMain(view: "home" | "accounts") {
-    if (view !== "home") setSavedActivity(null);
+  function navigateMain(view: "home" | "activity" | "accounts") {
+    if (routeView !== view) setSavedActivity(null);
+    if (view !== "accounts") setTransferReceipt("");
     if (routeView !== view) pushView(view);
   }
+  function openTransfer(account: Account, fromWallet = false) {
+    setTransferReceipt("");
+    setSelectedAccount(account);
+    setTransferOpen(true);
+    pushView("transfer", account.id, fromWallet ? "wallet" : undefined);
+  }
+  const eligibleTransferSources = saved?.accounts.filter((source) =>
+    source.type !== "assets" && saved.accounts.some((destination) => destination.id !== source.id && destination.type === "debit"),
+  ) ?? [];
   /** Open history for a saved account, returning to Wallet if its ID is stale.
    * @param accountId - Account ID from a Home activity row.
    * @param transactionId - Activity row to focus in history.
@@ -792,7 +839,7 @@ export default function Home() {
     }
   }
   return (
-    <View nativeID={quickEntry ? "quick-entry-app-frame" : undefined} style={s.appFrame}>
+    <View nativeID={dockedForm ? "quick-entry-app-frame" : undefined} style={s.appFrame}>
       <ScrollView
         ref={scrollRef}
         nativeID="main-scroll"
@@ -809,7 +856,7 @@ export default function Home() {
           restorePendingScroll();
         }}
       >
-        <View style={[s.shell, screenWidth >= 768 && s.shellWide]}>
+        <View style={[s.shell, screenWidth >= 768 && s.shellWide, mainWorkspace && screenWidth >= 1040 && s.shellDashboard]}>
         {error && !accountForm && !backupCandidate && !dataManagementOpen ? (
           <Text accessibilityRole="alert" style={s.error}>
             {error}
@@ -886,7 +933,7 @@ export default function Home() {
           </View>
         ) : saved ? (
           <View style={s.content}>
-            {!mainWorkspace ? <Text style={s.title}>Welcome, {saved.preferred_name}.</Text> : null}
+            {!mainWorkspace && !dockedForm ? <Text style={s.title}>Welcome, {saved.preferred_name}.</Text> : null}
             {budgetOpen && budgetState && routeView === "budgets" ? (
               <BudgetWorkspace
                 initialState={budgetState}
@@ -897,14 +944,25 @@ export default function Home() {
                 accounts={saved.accounts}
                 initialAccount={selectedAccount}
                 balancesHidden={balancesHidden}
-                onBack={() => { setTransferOpen(false); backTo("account", selectedAccount.id); }}
-                onTransfer={(result) => {
+                backLabel={transferFromAccount ? "Back to account" : activeRoute.mode === "quick" && quickTransferReturnAccount ? "Back to add transaction" : "Back to Wallet"}
+                onBack={() => {
+                  setTransferOpen(false);
+                  if (transferFromAccount) backTo("account", selectedAccount.id);
+                  else if (activeRoute.mode === "quick" && quickTransferReturnAccount)
+                    backTo("quick-entry", quickTransferReturnAccount);
+                  else backTo("accounts");
+                }}
+                onTransfer={(result, receipt) => {
+                  setHomeDashboard(null);
                   setSaved((current) => current ? { ...current, accounts: result.accounts } : current);
                   setSelectedAccount(result.ledger.account);
                   setTransactionLedger(result.ledger);
                   setTransactionMode(null);
                   setTransferOpen(false);
-                  replaceView("account", result.ledger.account.id);
+                  setTransferReceipt(receipt);
+                  if (transferFromAccount) replaceView("account", result.ledger.account.id);
+                  else if (activeRoute.mode === "quick") replaceView("accounts");
+                  else backTo("accounts");
                 }}
               />
             ) : transactionMode && transactionLedger && (routeView === transactionMode || routeView === "transaction-edit" || routeView === "quick-entry") ? (
@@ -914,11 +972,25 @@ export default function Home() {
                 quickEntry={quickEntry}
                 activeRoute={routeView}
                 activeTransactionId={activeRoute.transactionId}
+                editReturnLabel={directActivityEdit ? "Back to Activity" : undefined}
+                onOpenTransfer={quickEntry && eligibleTransferSources.length ? (accountId) => {
+                  const source = eligibleTransferSources.find(({ id }) => id === accountId) ?? eligibleTransferSources[0];
+                  setQuickTransferReturnAccount(activeRoute.accountId);
+                  setTransferReceipt("");
+                  setSelectedAccount(source);
+                  setQuickEntry(false);
+                  setTransferOpen(true);
+                  pushView("transfer", source.id, "quick");
+                } : undefined}
                 balancesHidden={balancesHidden}
                 historyBackLabel={historyReturnRoute.view === "activity"
                   ? "Back to all activity"
                   : historyReturnRoute.view === "home" ? "Back to Home" : "Back to account"}
                 onNavigate={(view, accountId, transactionId) => {
+                  if (directActivityEdit && view === "history") {
+                    backTo("activity");
+                    return;
+                  }
                   pushView(view, accountId, undefined, transactionId);
                 }}
                 onAccountChange={(accountId) => {
@@ -947,6 +1019,7 @@ export default function Home() {
                   else backTo("account", selectedAccount?.id);
                 }}
                 onLedgerChange={(next) => {
+                  setHomeDashboard(null);
                   setTransactionLedger(next);
                   setSelectedAccount(next.account);
                   setSaved((current) => current ? {
@@ -1123,6 +1196,8 @@ export default function Home() {
                   backTo(returnToAccount ? "account" : "accounts", returnToAccount ? selectedAccount?.id : undefined);
                 }, saving, "secondary")}
               </View>
+            ) : dockedForm ? (
+              <Text accessibilityRole="status" style={s.copy}>Opening the form…</Text>
             ) : routeView === "home" ? homeDashboard ? (
               <HomeWorkspace
                 dashboard={homeDashboard}
@@ -1134,20 +1209,27 @@ export default function Home() {
                 onOpenAllActivity={() => pushView("activity")}
               />
             ) : <Text style={s.copy}>Loading your activity…</Text>
-            : routeView === "activity" && homeDashboard ? (
+            : routeView === "activity" ? homeDashboard ? (
               <AllActivityWorkspace
                 dashboard={homeDashboard}
                 onOpenHistory={openHistory}
-                onBack={() => backTo("home")}
+                onEdit={(accountId, transactionId) => {
+                  setSavedActivity(null);
+                  setTransactionLedger(null);
+                  pushView("transaction-edit", accountId, "activity", transactionId);
+                }}
+                confirmation={savedActivity?.message}
+                onBack={() => navigateMain("home")}
               />
-            )
-            : selectedAccount ? (
+            ) : <Text accessibilityRole="status" style={s.copy}>Loading your activity…</Text>
+            : routeView === "account" && selectedAccount ? (
               <View style={s.accountDetails}>
                 <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>
                   {selectedAccount.name}
                 </Text>
                 {button("Back to Wallet", () => { setSelectedAccount(null); backTo("accounts"); }, false, "secondary")}
                 {backupMessage ? <Text accessibilityRole="status" style={s.success}>{backupMessage}</Text> : null}
+                {transferReceipt ? <Text accessibilityRole="status" style={s.success}>{transferReceipt}</Text> : null}
                 <Text style={s.note}>
                   {selectedAccount.type === "assets" ? "Assets" : selectedAccount.type === "credit" ? "Credit" : "Debit"} account
                 </Text>
@@ -1166,7 +1248,7 @@ export default function Home() {
                   ? button("Add income", () => void openTransactionWorkspace("income"), false, "secondary")
                   : null}
                 {selectedAccount.type !== "assets"
-                  ? button("Transfer between accounts", () => { setTransferOpen(true); pushView("transfer", selectedAccount.id); }, false, "secondary")
+                  ? button("Transfer between accounts", () => openTransfer(selectedAccount), false, "secondary")
                   : null}
                 {button("Transaction history", () => void openTransactionWorkspace("history"), false, "secondary")}
                 {button("Edit account details", () => editAccount(selectedAccount), false, "secondary")}
@@ -1177,15 +1259,22 @@ export default function Home() {
                 <WalletWorkspace
                   accounts={saved.accounts}
                   formatMoney={formatMoney}
-                  onOpenAccount={(account) => { setSelectedAccount(account); pushView("account", account.id); }}
+                  onOpenAccount={(account) => {
+                    setTransferReceipt("");
+                    setSelectedAccount(account);
+                    pushView("account", account.id);
+                  }}
                   onEditAccount={(account) => editAccount(account)}
                   onAddAccount={() => editAccount()}
+                  onTransfer={openTransfer}
+                  transferReceipt={transferReceipt}
                   onOpenDataManagement={() => { setDataManagementOpen(true); pushView("data-management"); }}
                   hidden={balancesHidden}
                   onToggleVisibility={() => {
                     const next = !balancesHidden;
                     if (!saveWalletBalancesHidden(next)) return false;
                     setBalancesHidden(next);
+                    if (next) setTransferReceipt("");
                     return true;
                   }}
                 />
@@ -1326,9 +1415,13 @@ export default function Home() {
           {routeView === "accounts" || routeView === "account" ? <KoalaPeek pose="wallet-peek" testID="wallet-koala-peek" /> : null}
           {budgetsSelected ? <KoalaPeek pose="budget-peek" testID="budgets-koala-peek" /> : null}
           <View nativeID="main-navigation-pill" style={s.navPill}>
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "home" || routeView === "activity" }} aria-current={routeView === "home" || routeView === "activity" ? "page" : undefined} onPress={() => navigateMain("home")} style={[s.navItem, ["home", "activity"].includes(routeView) && s.navItemSelected]}>
-              <NavigationIcon name="home" selected={routeView === "home" || routeView === "activity"} />
-              <Text style={[s.navLabel, ["home", "activity"].includes(routeView) && s.navLabelSelected]}>Home</Text>
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "home" }} aria-current={routeView === "home" ? "page" : undefined} onPress={() => navigateMain("home")} style={[s.navItem, routeView === "home" && s.navItemSelected]}>
+              <NavigationIcon name="home" selected={routeView === "home"} />
+              <Text style={[s.navLabel, routeView === "home" && s.navLabelSelected]}>Home</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "activity" }} aria-current={routeView === "activity" ? "page" : undefined} onPress={() => navigateMain("activity")} style={[s.navItem, routeView === "activity" && s.navItemSelected]}>
+              <NavigationIcon name="activity" selected={routeView === "activity"} />
+              <Text style={[s.navLabel, routeView === "activity" && s.navLabelSelected]}>Activity</Text>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityState={{ selected: routeView === "accounts" || routeView === "account" }} aria-current={routeView === "accounts" || routeView === "account" ? "page" : undefined} onPress={() => navigateMain("accounts")} style={[s.navItem, (routeView === "accounts" || routeView === "account") && s.navItemSelected]}>
               <NavigationIcon name="wallet" selected={routeView === "accounts" || routeView === "account"} />
@@ -1381,6 +1474,7 @@ const s = StyleSheet.create({
     paddingBottom: 32,
   },
   shellWide: { maxWidth: 760 },
+  shellDashboard: { maxWidth: 1100 },
   content: { gap: 18 },
   title: { fontSize: 32, lineHeight: 38, fontWeight: "700", color: ink },
   copy: { fontSize: 17, lineHeight: 26, color: ink },

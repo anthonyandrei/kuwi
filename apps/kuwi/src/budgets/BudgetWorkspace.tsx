@@ -367,9 +367,10 @@ export function BudgetWorkspace({
    * @param disabled - Whether the control is temporarily unavailable.
    * @returns Pressable button view.
    */
-  const button = (label: string, onPress: () => void, disabled = false, secondary = false) => (
+  const button = (label: string, onPress: () => void, disabled = false, secondary = false, accessibilityLabel = label) => (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       disabled={disabled}
       onPress={onPress}
       style={[secondary ? styles.secondaryButton : styles.button, disabled && styles.disabled]}
@@ -554,7 +555,7 @@ export function BudgetWorkspace({
           {button("Cancel", cancelEdit, saving, true)}
         </View>
       ) : (
-        <View style={styles.categories}>
+        <View nativeID="budget-cards" style={styles.categories}>
           {state.budgets.map((budget) => (
             <View key={budget.category_id} style={styles.category}>
               <View style={styles.categoryHeading}>
@@ -575,12 +576,12 @@ export function BudgetWorkspace({
                   <View style={styles.track}>
                     <View style={[styles.fill, { width: `${budget.progressPercent ?? 0}%` }]} />
                   </View>
-                  <Text style={styles.note}>
+                  <Text style={styles.categoryAmount}>
                     {(budget.progressPercent ?? 0).toFixed(0)}% used · {formatMoney(budget.remaining ?? 0, state.preferredCurrency ?? "PHP")} remaining
                   </Text>
                 </>
               ) : null}
-              {button("Edit budget", () => editBudget(budget.category_id), false, true)}
+              {button("Edit budget", () => editBudget(budget.category_id), false, true, `Edit ${budget.category_label} budget`)}
             </View>
           ))}
         </View>

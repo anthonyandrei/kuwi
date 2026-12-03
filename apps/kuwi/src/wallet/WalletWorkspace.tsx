@@ -91,6 +91,8 @@ export function saveWalletBalancesHidden(hidden: boolean) {
  * @param onOpenAccount - Opens an account's existing finance workspace.
  * @param onEditAccount - Opens the account editor.
  * @param onAddAccount - Starts account creation.
+ * @param onTransfer - Starts a transfer from an eligible account in the Wallet list.
+ * @param transferReceipt - Latest confirmed transfer for this visit.
  * @param onOpenDataManagement - Opens backup and restore tools.
  */
 export function WalletWorkspace({
@@ -99,6 +101,8 @@ export function WalletWorkspace({
   onOpenAccount,
   onEditAccount,
   onAddAccount,
+  onTransfer,
+  transferReceipt,
   onOpenDataManagement,
   hidden,
   onToggleVisibility,
@@ -108,6 +112,8 @@ export function WalletWorkspace({
   onOpenAccount: (account: Account) => void;
   onEditAccount: (account: Account) => void;
   onAddAccount: () => void;
+  onTransfer: (account: Account, fromWallet: boolean) => void;
+  transferReceipt: string;
   onOpenDataManagement: () => void;
   hidden: boolean;
   onToggleVisibility: () => boolean;
@@ -185,6 +191,9 @@ export function WalletWorkspace({
       : []),
   ];
   const currencyTotals = new Map<string, { have: number; owe: number }>();
+  const transferSource = accounts.find((account) =>
+    account.type !== "assets" && accounts.some((other) => other.id !== account.id && other.type === "debit"),
+  );
   for (const account of accounts) {
     const total = currencyTotals.get(account.currency_code) ?? { have: 0, owe: 0 };
     if (account.type === "credit") total.owe += account.balance_minor;
@@ -212,6 +221,13 @@ export function WalletWorkspace({
           <Text style={styles.addWalletButtonText}>Add wallet</Text>
         </Pressable>
       </View>
+
+      {transferReceipt ? <Text accessibilityRole="status" style={styles.receipt}>{transferReceipt}</Text> : null}
+      {transferSource ? (
+        <Pressable accessibilityRole="button" style={styles.transferAction} onPress={() => onTransfer(transferSource, true)}>
+          <Text style={styles.actionText}>Transfer between accounts</Text>
+        </Pressable>
+      ) : null}
 
       {currencyTotals.size ? (
         <View style={styles.netWorthSection}>
@@ -261,7 +277,7 @@ export function WalletWorkspace({
               </View>
               <DisclosureIcon expanded={!isCollapsed} />
             </Pressable>
-            {!isCollapsed ? group.accounts.map((account) => (
+            {!isCollapsed ? <View nativeID={`wallet-group-${group.id}`} style={styles.groupAccounts}>{group.accounts.map((account) => (
               <View key={account.id} style={styles.accountCard}>
                 <Pressable
                   accessibilityRole="button"
@@ -301,7 +317,7 @@ export function WalletWorkspace({
                   </Pressable>
                 </View>
               </View>
-            )) : null}
+            ))}</View> : null}
             {group.id !== "__other__" && group.accounts.length === 0 ? (
               <Text style={styles.emptyGroup}>Move an account here when you are ready.</Text>
             ) : null}
@@ -316,6 +332,9 @@ export function WalletWorkspace({
         </View>
       ) : null}
       <View style={styles.walletTools}>
+        <Pressable accessibilityRole="button" onPress={onOpenDataManagement} style={styles.toolAction}>
+          <Text style={styles.actionText}>Backup and restore</Text>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Wallet settings"
@@ -354,9 +373,6 @@ export function WalletWorkspace({
                 <Text style={styles.actionText}>Create a group</Text>
               </Pressable>
             )}
-            <Pressable accessibilityRole="button" onPress={onOpenDataManagement} style={styles.toolAction}>
-              <Text style={styles.actionText}>Backup and restore</Text>
-            </Pressable>
           </View>
         ) : null}
       </View>
@@ -401,6 +417,9 @@ const styles = StyleSheet.create({
   netWorthRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, paddingTop: 8, borderTopWidth: 1, borderTopColor: "var(--kuwi-divider)" },
   netWorthDetail: { color: ink, fontSize: 15, lineHeight: 21, fontWeight: "600", fontVariant: ["tabular-nums"] },
   group: { gap: 12 },
+  groupAccounts: { gap: 12 },
+  transferAction: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start", paddingHorizontal: 16, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
+  receipt: { color: "var(--kuwi-success-fg)", lineHeight: 22, padding: 14, borderRadius: 14, backgroundColor: "var(--kuwi-selected)" },
   groupHeader: { minHeight: 48, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: "var(--kuwi-divider)" },
   groupHeadingCopy: { gap: 3 },
   groupTitle: { color: ink, fontSize: 19, lineHeight: 26, fontWeight: "700" },
