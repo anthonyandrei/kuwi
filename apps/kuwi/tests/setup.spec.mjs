@@ -507,7 +507,7 @@ test("failed version-three migration preserves a version-two account and can reo
   await page.getByLabel("Expense amount", { exact: true }).fill("1");
   await page.getByLabel("Expense note", { exact: true }).fill("Migrated data");
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
-  await expect(page.getByText("₱999.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("₱999.00", { exact: true }).first()).toBeVisible();
 });
 
 test("failed version 4 migration preserves populated version-three history", async ({
@@ -726,7 +726,7 @@ test("a failed income outbox write rolls back before retry", async ({
 
   storageFault.current = null;
   await page.getByRole("button", { name: "Save income", exact: true }).click();
-  await expect(page.getByText("₱1,010.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("₱1,010.00", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Paycheck", { exact: true })).toHaveCount(1);
 });

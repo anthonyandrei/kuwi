@@ -615,6 +615,7 @@ test("a planned entry stays unposted when reopened on its due date and after an 
   await page.getByLabel("Expense date", { exact: true }).fill("2026-11-08");
   await page.getByLabel("Expense note", { exact: true }).fill("Due today plan");
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Transaction history", exact: true })).toBeVisible();
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
   await page.close();
@@ -634,7 +635,7 @@ test("a planned entry stays unposted when reopened on its due date and after an 
   await page.getByRole("button", { name: "Edit Due today plan", exact: true }).click();
   await page.getByLabel("Expense note", { exact: true }).fill("Due day edit");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.getByText("Due day edit", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit Due day edit", exact: true })).toBeVisible();
   await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
 
   await page.evaluate(() => navigator.serviceWorker.ready);
