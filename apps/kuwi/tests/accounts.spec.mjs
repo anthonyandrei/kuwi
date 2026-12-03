@@ -303,7 +303,10 @@ async function finishSetup(page, {
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("button", { name: "Skip introduction" }).click();
   await page.getByRole("button", { name: "Next", exact: true }).click();
-  await page.getByLabel(`Opening balance (${currency})`).fill(openingBalance);
+  const startingAmount = page.getByLabel(`Opening balance (${currency})`);
+  await startingAmount.focus();
+  await page.keyboard.type(openingBalance);
+  await expect(startingAmount).toHaveValue(openingBalance);
   await page.getByRole("button", { name: "Save my account" }).click();
   await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
@@ -569,12 +572,22 @@ test("account forms show validation and allow changing an unlinked starting bala
 
   await page.getByLabel("Account name").fill("Everyday");
   const openingBalance = page.getByLabel("Opening balance (PHP)");
-  await openingBalance.focus();
-  await openingBalance.pressSequentially("1.234");
+  await openingBalance.fill("1.234");
   await expect(openingBalance).toHaveValue("1.23");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Everyday", { exact: true })).toBeVisible();
   await expect(page.getByText("₱1.23", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
+  await page.getByLabel("Account name", { exact: true }).fill("Reserve");
+  const newOpeningBalance = page.getByLabel("Opening balance (PHP)");
+  await expect(newOpeningBalance).toHaveValue("0");
+  await newOpeningBalance.focus();
+  await newOpeningBalance.pressSequentially("200");
+  await expect(newOpeningBalance).toHaveValue("200");
+  await page.getByRole("button", { name: "Save account", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Reserve", exact: true })).toContainText("₱200.00");
 });
 
 test("accounts use supported currencies and keep a credit limit separate from owed balance", async ({

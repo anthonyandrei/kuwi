@@ -125,9 +125,11 @@ function BudgetEmptyIcon() {
 export function BudgetWorkspace({
   initialState,
   onStateChange,
+  onFormStateChange,
 }: {
   initialState: BudgetState;
   onStateChange: (state: BudgetState) => void;
+  onFormStateChange: (open: boolean) => void;
 }) {
   const draftKey = initialState.preferredCurrency ?? "default";
   const savedDraft = budgetDrafts.get(draftKey);
@@ -145,6 +147,10 @@ export function BudgetWorkspace({
   useEffect(() => {
     budgetDrafts.set(draftKey, { form, cycleDay });
   }, [draftKey, form, cycleDay]);
+
+  useEffect(() => {
+    onFormStateChange(Boolean(form));
+  }, [form, onFormStateChange]);
 
   /** Open a new form or load a category's current definition.
    * @param categoryId - Built-in expense category ID.
@@ -367,11 +373,13 @@ export function BudgetWorkspace({
    * @param disabled - Whether the control is temporarily unavailable.
    * @returns Pressable button view.
    */
-  const button = (label: string, onPress: () => void, disabled = false, secondary = false, accessibilityLabel = label) => (
+  const button = (label: string, onPress: () => void, disabled = false, secondary = false, accessibilityLabel = label, nativeID?: string) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={nativeID ? "Keyboard shortcut Control or Command plus Enter" : undefined}
       disabled={disabled}
+      nativeID={nativeID}
       onPress={onPress}
       style={[secondary ? styles.secondaryButton : styles.button, disabled && styles.disabled]}
     >
@@ -542,7 +550,7 @@ export function BudgetWorkspace({
             </Pressable>
           ) : null}
           {error && error !== "Choose a valid bi-weekly start and end date." && !error.startsWith("Enter a valid amount") && !error.startsWith("Enter a valid percentage") ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-          {button(saving ? "Saving…" : "Save budget", () => void saveBudget(), saving)}
+          {button(saving ? "Saving…" : "Save budget", () => void saveBudget(), saving, false, undefined, "quick-entry-save")}
           {budgetCategoryIds.has(form.categoryId) ? confirmingClear ? (
             <View style={styles.clearConfirmation}>
               <Text style={styles.note}>Remove this category limit?</Text>

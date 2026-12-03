@@ -100,6 +100,13 @@ function amountMinor(text: string, currency: string) {
   return Number.isSafeInteger(amount) ? amount : null;
 }
 
+/** Select a focused web amount field so typing replaces its current value. */
+function selectFocusedAmount() {
+  if (typeof document !== "undefined" && document.activeElement instanceof HTMLInputElement) {
+    document.activeElement.select();
+  }
+}
+
 /** Apply the recovered web input behavior: strip signs and truncate excess decimals. */
 function cleanAmountInput(text: string, currency: string) {
   const digits = decimalPlaces(currency);
@@ -196,6 +203,7 @@ export default function Home() {
   const [transferOpen, setTransferOpen] = useState(false);
   const [budgetState, setBudgetState] = useState<BudgetState | null>(null);
   const [budgetOpen, setBudgetOpen] = useState(false);
+  const [budgetFormOpen, setBudgetFormOpen] = useState(false);
   const [backupMessage, setBackupMessage] = useState("");
   const [backupCandidate, setBackupCandidate] = useState<{
     name: string;
@@ -744,7 +752,7 @@ export default function Home() {
   const budgetsSelected = routeView === "budgets";
   const directActivityEdit = routeView === "transaction-edit" && activeRoute.mode === "activity";
   const transferFromAccount = activeRoute.mode !== "wallet" && activeRoute.mode !== "quick";
-  const dockedForm = ["quick-entry", "transaction-edit", "transfer"].includes(routeView);
+  const dockedForm = ["quick-entry", "transaction-edit", "transfer"].includes(routeView) || (routeView === "budgets" && budgetFormOpen);
   // Mobile keyboards may resize or shift the visual viewport without resizing the page.
   useEffect(() => {
     if (!dockedForm) return;
@@ -938,6 +946,7 @@ export default function Home() {
               <BudgetWorkspace
                 initialState={budgetState}
                 onStateChange={setBudgetState}
+                onFormStateChange={setBudgetFormOpen}
               />
             ) : transferOpen && selectedAccount && routeView === "transfer" ? (
               <TransferWorkspace
@@ -1156,7 +1165,8 @@ export default function Home() {
                               accessibilityLabel={`Current balance (${accountCurrency})`}
                               accessibilityHint={accountFieldError?.field === "balance" ? accountFieldError.message : undefined}
                               value={accountBalance}
-                              selectTextOnFocus={accountBalance === "0"}
+                              selectTextOnFocus
+                              onFocus={selectFocusedAmount}
                               onChangeText={(value) => { setAccountBalance(cleanAmountInput(value, accountCurrency)); if (accountFieldError?.field === "balance") setAccountFieldError(null); }}
                               keyboardType="decimal-pad"
                               style={s.input}
@@ -1174,7 +1184,8 @@ export default function Home() {
                       accessibilityLabel={`Opening balance (${accountCurrency})`}
                       accessibilityHint={accountFieldError?.field === "balance" ? accountFieldError.message : undefined}
                       value={accountBalance}
-                      selectTextOnFocus={accountBalance === "0"}
+                      selectTextOnFocus
+                      onFocus={selectFocusedAmount}
                       onChangeText={(value) => { setAccountBalance(cleanAmountInput(value, accountCurrency)); if (accountFieldError?.field === "balance") setAccountFieldError(null); }}
                       keyboardType="decimal-pad"
                       editable={accountForm.mode === "create" || !accountForm.account.has_activity}
@@ -1395,6 +1406,8 @@ export default function Home() {
                   accessibilityLabel={`Opening balance (${currency})`}
                   value={amount}
                   onChangeText={setAmount}
+                  selectTextOnFocus
+                  onFocus={selectFocusedAmount}
                   keyboardType="decimal-pad"
                   style={s.input}
                 />
@@ -1412,7 +1425,7 @@ export default function Home() {
         )}
         </View>
       </ScrollView>
-      {saved && mainWorkspace && phase === "ready" && !accountForm && !transactionMode && !transferOpen ? (
+      {saved && mainWorkspace && phase === "ready" && !accountForm && !transactionMode && !transferOpen && !dockedForm ? (
         <View accessibilityRole="navigation" accessibilityLabel="Main navigation" style={[s.bottomNav, ["home", "activity"].includes(routeView) && s.bottomNavHome]}>
           {routeView === "accounts" || routeView === "account" ? <KoalaPeek pose="wallet-peek" testID="wallet-koala-peek" /> : null}
           {budgetsSelected ? <KoalaPeek pose="budget-peek" testID="budgets-koala-peek" /> : null}

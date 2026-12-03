@@ -132,6 +132,10 @@ export function TransactionWorkspace({
   }, [draftKey, amount, note, date, categoryId, accountId, editing]);
 
   useEffect(() => {
+    editTransactionRef.current = editTransaction;
+  });
+
+  useEffect(() => {
     const frame = requestAnimationFrame(() => {
       if (activeRoute === "history" && editing) setEditing(null);
       if (activeRoute === "transaction-edit" && activeTransactionId && editing?.id !== activeTransactionId) {
@@ -389,10 +393,6 @@ export function TransactionWorkspace({
     setStatus("");
     if (navigate) onNavigate?.("transaction-edit", account.id, transaction.id);
   }
-  useEffect(() => {
-    editTransactionRef.current = editTransaction;
-  });
-
   const isIncome = (editing?.kind ?? activeMode) === "income";
   const plannedNotice = date > today || editing?.planned === 1
     ? editing?.planned === 1
@@ -721,6 +721,12 @@ export function TransactionWorkspace({
         accessibilityLabel={editing ? "Transaction amount" : isIncome ? "Income amount" : "Expense amount"}
         accessibilityHint={fieldError?.field === "amount" ? fieldError.message : undefined}
         value={amount}
+        selectTextOnFocus={Boolean(editing)}
+        onFocus={() => {
+          if (editing && typeof document !== "undefined" && document.activeElement instanceof HTMLInputElement) {
+            document.activeElement.select();
+          }
+        }}
         onChangeText={(value) => { setAmount(value); if (fieldError?.field === "amount") setFieldError(null); }}
         keyboardType={activeAccount.decimal_places ? "decimal-pad" : "number-pad"}
         placeholder="0"

@@ -67,6 +67,17 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           await page.keyboard.type(value);
         }
       };
+      const replaceByTyping = async (label, value) => {
+        const input = page.getByLabel(label, { exact: true });
+        if (phone) {
+          await input.tap();
+          await page.keyboard.type(value);
+        } else {
+          await tabTo(input);
+          await page.keyboard.type(value);
+        }
+        await expect(input).toHaveValue(value);
+      };
 
       const checkBudget = async (amount) => {
         await activate(nav("Budgets"));
@@ -97,7 +108,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await capture("activity");
       if (phone) await activate(foodExpense());
       else await activate(button("Edit Food"));
-      await enter("Transaction amount", "150", "Save changes");
+      await replaceByTyping("Transaction amount", "150");
       await capture("correction");
       if (phone) await activate(button("Save changes"));
       else {
@@ -114,6 +125,15 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await expect(foodExpense()).toContainText("₱150.00");
       await checkCash("850.00");
       await checkBudget("350.00");
+      if (phone) {
+        await activate(button("Edit Food budget"));
+        const budgetAmount = page.getByLabel("Budget amount", { exact: true });
+        await budgetAmount.tap();
+        await page.setViewportSize({ ...viewport, height: 480 });
+        await expect(button("Save budget")).toBeInViewport({ ratio: 1 });
+        await page.setViewportSize(viewport);
+        await activate(button("Cancel"));
+      }
 
       await activate(nav("Wallet"));
       await capture("wallet");
