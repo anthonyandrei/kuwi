@@ -100,13 +100,6 @@ function amountMinor(text: string, currency: string) {
   return Number.isSafeInteger(amount) ? amount : null;
 }
 
-/** Select a focused web amount field so typing replaces its current value. */
-function selectFocusedAmount() {
-  if (typeof document !== "undefined" && document.activeElement instanceof HTMLInputElement) {
-    document.activeElement.select();
-  }
-}
-
 /** Apply the recovered web input behavior: strip signs and truncate excess decimals. */
 function cleanAmountInput(text: string, currency: string) {
   const digits = decimalPlaces(currency);
@@ -1166,7 +1159,6 @@ export default function Home() {
                               accessibilityHint={accountFieldError?.field === "balance" ? accountFieldError.message : undefined}
                               value={accountBalance}
                               selectTextOnFocus
-                              onFocus={selectFocusedAmount}
                               onChangeText={(value) => { setAccountBalance(cleanAmountInput(value, accountCurrency)); if (accountFieldError?.field === "balance") setAccountFieldError(null); }}
                               keyboardType="decimal-pad"
                               style={s.input}
@@ -1185,7 +1177,6 @@ export default function Home() {
                       accessibilityHint={accountFieldError?.field === "balance" ? accountFieldError.message : undefined}
                       value={accountBalance}
                       selectTextOnFocus
-                      onFocus={selectFocusedAmount}
                       onChangeText={(value) => { setAccountBalance(cleanAmountInput(value, accountCurrency)); if (accountFieldError?.field === "balance") setAccountFieldError(null); }}
                       keyboardType="decimal-pad"
                       editable={accountForm.mode === "create" || !accountForm.account.has_activity}
@@ -1407,7 +1398,6 @@ export default function Home() {
                   value={amount}
                   onChangeText={setAmount}
                   selectTextOnFocus
-                  onFocus={selectFocusedAmount}
                   keyboardType="decimal-pad"
                   style={s.input}
                 />

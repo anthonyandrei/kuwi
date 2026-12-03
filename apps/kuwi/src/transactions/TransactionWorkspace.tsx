@@ -722,11 +722,6 @@ export function TransactionWorkspace({
         accessibilityHint={fieldError?.field === "amount" ? fieldError.message : undefined}
         value={amount}
         selectTextOnFocus={Boolean(editing)}
-        onFocus={() => {
-          if (editing && typeof document !== "undefined" && document.activeElement instanceof HTMLInputElement) {
-            document.activeElement.select();
-          }
-        }}
         onChangeText={(value) => { setAmount(value); if (fieldError?.field === "amount") setFieldError(null); }}
         keyboardType={activeAccount.decimal_places ? "decimal-pad" : "number-pad"}
         placeholder="0"

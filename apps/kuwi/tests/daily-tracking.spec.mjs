@@ -71,9 +71,16 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         const input = page.getByLabel(label, { exact: true });
         if (phone) {
           await input.tap();
+          await expect(input).toBeFocused();
+          await expect.poll(() => input.evaluate((element) => element.selectionStart === 0 && element.selectionEnd === element.value.length)).toBe(true);
           await page.keyboard.type(value);
+          await expect(input).toHaveValue(value);
+          await page.setViewportSize({ ...viewport, height: 480 });
+          await expect(button("Save changes")).toBeInViewport({ ratio: 1 });
+          await page.setViewportSize(viewport);
         } else {
           await tabTo(input);
+          await expect.poll(() => input.evaluate((element) => element.selectionStart === 0 && element.selectionEnd === element.value.length)).toBe(true);
           await page.keyboard.type(value);
         }
         await expect(input).toHaveValue(value);

@@ -305,6 +305,7 @@ async function finishSetup(page, {
   await page.getByRole("button", { name: "Next", exact: true }).click();
   const startingAmount = page.getByLabel(`Opening balance (${currency})`);
   await startingAmount.focus();
+  await expect.poll(() => startingAmount.evaluate((input) => input.selectionStart === 0 && input.selectionEnd === input.value.length)).toBe(true);
   await page.keyboard.type(openingBalance);
   await expect(startingAmount).toHaveValue(openingBalance);
   await page.getByRole("button", { name: "Save my account" }).click();
@@ -584,7 +585,8 @@ test("account forms show validation and allow changing an unlinked starting bala
   const newOpeningBalance = page.getByLabel("Opening balance (PHP)");
   await expect(newOpeningBalance).toHaveValue("0");
   await newOpeningBalance.focus();
-  await newOpeningBalance.pressSequentially("200");
+  await expect.poll(() => newOpeningBalance.evaluate((input) => input.selectionStart === 0 && input.selectionEnd === input.value.length)).toBe(true);
+  await page.keyboard.type("200");
   await expect(newOpeningBalance).toHaveValue("200");
   await page.getByRole("button", { name: "Save account", exact: true }).click();
   await expect(page.getByRole("button", { name: "View account Reserve", exact: true })).toContainText("₱200.00");
