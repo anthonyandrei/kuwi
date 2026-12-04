@@ -690,7 +690,7 @@ test("income reduces the amount owed on a credit account", async ({ page }) => {
   await page.getByLabel("Income note", { exact: true }).fill("Card payment");
   await page.getByRole("button", { name: "Save income", exact: true }).click();
 
-  await expect(page.getByText("₱75.00", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Balance is now ₱75.00");
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Card payment", { exact: true })).toBeVisible();
 });

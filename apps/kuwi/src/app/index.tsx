@@ -1180,7 +1180,6 @@ export default function Home() {
                               accessibilityHint={accountFieldError?.field === "balance" ? accountFieldError.message : undefined}
                               value={accountBalance}
                               selectTextOnFocus
-                              onFocus={() => requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`input[aria-label="Current balance (${accountCurrency})"]`)?.select())}
                               onChangeText={(value) => { setAccountBalance(cleanAmountInput(value, accountCurrency)); if (accountFieldError?.field === "balance") setAccountFieldError(null); }}
                               keyboardType="decimal-pad"
                               style={s.input}
@@ -1199,7 +1198,6 @@ export default function Home() {
                       accessibilityHint={accountFieldError?.field === "balance" ? accountFieldError.message : undefined}
                       value={accountBalance}
                       selectTextOnFocus
-                      onFocus={() => requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`input[aria-label="Opening balance (${accountCurrency})"]`)?.select())}
                       onChangeText={(value) => { setAccountBalance(cleanAmountInput(value, accountCurrency)); if (accountFieldError?.field === "balance") setAccountFieldError(null); }}
                       keyboardType="decimal-pad"
                       editable={accountForm.mode === "create" || !accountForm.account.has_activity}
@@ -1422,7 +1420,6 @@ export default function Home() {
                   value={amount}
                   onChangeText={setAmount}
                   selectTextOnFocus
-                  onFocus={() => requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`input[aria-label="Opening balance (${currency})"]`)?.select())}
                   keyboardType="decimal-pad"
                   style={s.input}
                 />

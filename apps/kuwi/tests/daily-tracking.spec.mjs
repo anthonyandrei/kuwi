@@ -81,7 +81,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         } else {
           await tabTo(input);
           await expect.poll(() => input.evaluate((element) => element.selectionStart === 0 && element.selectionEnd === element.value.length)).toBe(true);
-          await page.keyboard.type(value, { delay: 20 });
+          await page.keyboard.type(value);
         }
         await expect(input).toHaveValue(value);
       };
