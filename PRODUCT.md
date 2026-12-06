@@ -79,9 +79,11 @@ must preserve existing data and avoid partial or duplicate financial records.
   does not require a separate iPhone or Simulator visual/animation test session.
   The prior direction is recorded in the
   [historical interface specification](docs/specs/home-wallet-mascot-motion.md).
+- The daily-use interface pass starts with quick expense entry and applies the
+  resulting interaction patterns across the shipped flows. Review the layout
+  and interactions at a phone-size browser viewport.
 - Physical iPhone installation, full closure and offline reopening, storage
-  ownership, and keyboard requirements remain governed by their owning issues.
-  The Home/Wallet testing decision does not close those issues.
+  ownership, and keyboard acceptance are tracked in their owning issues.
 
 ## Brand commitments
 
@@ -100,7 +102,7 @@ Keep the Wallet name across navigation and the screen. Put the current net worth
 snapshot above the existing account groups, with a breakdown of what the user
 has and owes. Show separate totals for mixed currencies. See [Net worth](GLOSSARY.md#language).
 
-### Home, Wallet, and Budgets
+### Home, Activity, Wallet, and Budgets
 
 - Home leads with net worth grouped by currency, then recent activity and
   spending details. Keep the currency code beside each amount.
@@ -109,10 +111,37 @@ has and owes. Show separate totals for mixed currencies. See [Net worth](GLOSSAR
 - Wallet keeps the grouped account list and per-currency net worth breakdown.
   Provide one **Add wallet** action.
 - Budgets keep their current calculations and progress displays.
-- Use a floating frosted navigation pill for Home, Wallet, and Budgets, with a
-  separate circular **Add transaction** button and enough scroll space above it.
-- Keep the Home koala animation brief. On Wallet and Budgets, show both ears in
-  the koala peek above the navigation, clear of controls.
+- Use a floating frosted navigation pill for Home, Activity, Wallet, and
+  Budgets, with a separate circular **Add transaction** button and enough
+  scroll space above it.
+- Keep the Home koala greeting brief. On Wallet and Budgets, the koala rises and
+  settles with both ears visible and its paws resting on the rim of the
+  navigation pill, clear of controls. Use a still pose with reduced motion.
+
+### Forms and feedback
+
+- Give full-screen forms one close icon at the top right. Use a back chevron
+  to move up a navigation level and a labeled Cancel in destructive
+  confirmations. Closing an edited form asks whether to keep editing or
+  discard changes. An untouched form closes immediately.
+- Remove buttons that duplicate a visible navbar destination and subtext that
+  repeats what the screen already says. Use familiar icons with accessible
+  names and label actions such as **Save expense** and **Replace local data**.
+- In quick expense entry, put the amount first. Put the selected account,
+  category, and date directly below as editable rows, keep the note optional,
+  and keep **Save expense** reachable while entering an amount.
+- Show a brief success toast after saving. For quick entry, return to the
+  originating screen. Show action failures where they can be addressed and
+  retain form values so the user can retry.
+
+### Settings and recovery
+
+- Open app Settings from a gear in the Home header. Keep wallet organization in
+  Wallet and the budget cycle in Budgets.
+- Put **Backup and restore** in **Settings → Data & recovery**. Put manual
+  technical controls in **Advanced** if an operation requires user action.
+  Kuwi handles routine storage automatically and explains actionable failures
+  in plain language.
 
 ## Evidence on hand
 
