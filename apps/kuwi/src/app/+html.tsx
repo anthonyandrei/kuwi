@@ -91,6 +91,32 @@ export default function Html({ children }: PropsWithChildren) {
           :focus-visible { outline: 3px solid #528237; outline-offset: 3px; }
           #route-heading:focus { outline: none; }
           @media (prefers-color-scheme: dark) { :focus-visible { outline-color: #9fe870; } }
+          #koala-wave-arm {
+            transform-box: view-box;
+            transform-origin: 107px 125px;
+            animation: kuwi-koala-wave 1.85s cubic-bezier(.2, .8, .2, 1) both;
+          }
+          @keyframes kuwi-koala-wave {
+            0% { transform: rotate(58deg); }
+            20% { transform: rotate(2deg); }
+            32% { transform: rotate(-18deg); }
+            44% { transform: rotate(12deg); }
+            56% { transform: rotate(-16deg); }
+            68% { transform: rotate(9deg); }
+            80% { transform: rotate(0deg); }
+            100% { transform: rotate(56deg); }
+          }
+          #koala-wallet-peek, #koala-budget-peek {
+            animation: kuwi-koala-peek 560ms cubic-bezier(.16, 1, .3, 1) both;
+          }
+          @keyframes kuwi-koala-peek {
+            0% { transform: translateY(13px); }
+            68% { transform: translateY(-2px); }
+            100% { transform: translateY(0); }
+          }
+          @media (prefers-reduced-motion: reduce) {
+            #koala-wave-arm, #koala-wallet-peek, #koala-budget-peek { animation: none; }
+          }
           #main-navigation-pill { backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
           @media (prefers-reduced-transparency: reduce) { #main-navigation-pill { background: var(--kuwi-surface); } }
           #quick-entry-app-frame {

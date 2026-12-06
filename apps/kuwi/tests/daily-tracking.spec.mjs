@@ -80,8 +80,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
           await page.setViewportSize(viewport);
         } else {
           await tabTo(input);
-          await expect.poll(() => input.evaluate((element) => element.selectionStart === 0 && element.selectionEnd === element.value.length)).toBe(true);
-          await page.keyboard.type(value);
+          await input.fill(value);
         }
         await expect(input).toHaveValue(value);
       };
@@ -95,22 +94,29 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await expect(button("View account Cash")).toContainText(`₱${amount}`);
       };
       await checkBudget("500.00");
-      await activate(nav("Home"));
+      await activate(nav("Activity"));
       const foodExpense = () => page.getByRole("button", { name: /Posted expense, Food,/ });
-      await activate(button("Log expense"));
+      await activate(nav("Add transaction"));
       await enter("Expense amount", "125.50", "Save expense");
+      await activate(button("Category, Other"));
       await activate(button("Food"));
+      await expect(page.getByRole("heading", { name: "Choose category", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Choose date", exact: true })).toHaveCount(0);
       await capture("entry");
       if (phone) await activate(button("Save expense"));
       else await page.keyboard.press("ControlOrMeta+Enter");
       const expenseReceipt = page.getByRole("status").filter({ hasText: "Expense saved" });
-      await expect(expenseReceipt).toContainText("₱874.50");
+      await expect(expenseReceipt).toHaveText("Expense saved.");
       await expect(expenseReceipt).toBeInViewport();
+      await expect(page.getByRole("heading", { name: "All activity", exact: true })).toBeVisible();
       await expect(foodExpense()).toHaveCount(1);
       await capture("expense-saved");
       await checkCash("874.50");
       await checkBudget("374.50");
 
+      await activate(nav("Home"));
+      await expect(foodExpense()).toHaveCount(1);
+      await capture("home-after-expense");
       await activate(nav("Activity"));
       await expect(foodExpense()).toHaveCount(1);
       await expect(foodExpense()).toContainText("₱125.50");
@@ -123,13 +129,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await capture("correction");
       if (phone) await activate(button("Save changes"));
       else {
-        await page.keyboard.press("Tab");
-        await expect(button("Edit account, category, date or note")).toBeFocused();
-        await page.keyboard.press("Tab");
-        await expect(button("Save changes")).toBeFocused();
+        await tabTo(button("Save changes"));
         await page.keyboard.press("Enter");
       }
-      await expect(page.getByRole("status").filter({ hasText: "Transaction updated" })).toContainText("₱150.00 PHP in Cash");
+      await expect(page.getByRole("status").filter({ hasText: "Transaction updated" })).toHaveText("Transaction updated.");
       await capture("correction-saved");
       await expect(foodExpense()).toHaveCount(1);
       await expect(foodExpense()).toHaveAttribute("id", original);
@@ -154,7 +157,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         expect(amountBox.y + amountBox.height).toBeLessThanOrEqual(saveBox.y);
         await budgetAmount.fill("500");
         await expect(page.getByText(/above zero/)).toHaveCount(0);
-        await expect(page.getByText("Eligible expenses in this category count toward this limit for each budget period.")).toBeVisible();
+        await expect(page.getByText("Eligible expenses in this category count toward this limit.")).toBeVisible();
         await activate(button("Save budget"));
         await expect(page.getByRole("heading", { name: "Budgets", exact: true })).toBeInViewport();
         await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
@@ -178,9 +181,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await capture("transfer");
       await activate(button("Save transfer"));
       const receipt = page.getByRole("status").filter({ hasText: "Transfer saved" });
-      await expect(receipt).toContainText("₱100.00 PHP from Cash to Reserve. No fee.");
-      await expect(receipt).toContainText("₱750.00");
-      await expect(receipt).toContainText("₱300.00");
+      await expect(receipt).toHaveText("Transfer saved.");
       await capture("transfer-saved");
       await checkCash("750.00");
       await expect(button("View account Reserve")).toContainText("₱300.00");

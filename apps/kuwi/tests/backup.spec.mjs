@@ -78,8 +78,7 @@ async function finishSetup(page) {
  * @returns {Promise<void>} Resolves after the browser hands the file to the app.
  */
 async function restoreFile(page, file) {
-  const dataManagement = page.getByRole("button", { name: "Backup and restore", exact: true });
-  if (await dataManagement.isVisible()) await dataManagement.click();
+  await openDataManagement(page);
   const chooserPromise = page.waitForEvent("filechooser", { timeout: 5000 });
   await page.getByRole("button", { name: "Restore backup", exact: true }).click();
   const chooser = await chooserPromise;
@@ -87,12 +86,28 @@ async function restoreFile(page, file) {
   const replace = page.getByRole("button", { name: "Replace local data", exact: true });
   const alert = page.getByRole("alert");
   await expect(replace.or(alert)).toBeVisible();
-  if (await replace.isVisible()) await replace.click();
+  if (await replace.isVisible()) {
+    await replace.click();
+    await page.getByRole("button", { name: "Replace local data", exact: true }).last().click();
+  }
 }
 
 async function openDataManagement(page) {
-  const button = page.getByRole("button", { name: "Backup and restore", exact: true });
-  if (await button.isVisible()) await button.click();
+  if (await page.getByRole("heading", { name: "Data & recovery", exact: true }).isVisible().catch(() => false)) return;
+  const oldRecoveryButton = page.getByRole("button", { name: "Backup and restore", exact: true });
+  if (await oldRecoveryButton.isVisible().catch(() => false)) {
+    await oldRecoveryButton.click();
+    return;
+  }
+  const home = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true });
+  if (await home.isVisible().catch(() => false)) await home.click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Data & recovery", exact: true }).click();
+}
+
+async function leaveDataManagement(page) {
+  await page.getByRole("button", { name: "Back to Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Home", exact: true }).click();
 }
 
 test("workspace URLs follow browser history and keep an unfinished entry draft", async ({
@@ -121,15 +136,16 @@ test("workspace URLs follow browser history and keep an unfinished entry draft",
     await expect(page.getByLabel("Expense amount", { exact: true })).toHaveValue("25");
     await expect(page.getByLabel("Expense note", { exact: true })).toHaveValue("Keep this draft");
 
-    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Discard", exact: true }).click();
     await expect(page).toHaveURL(/view=account/);
     await expect(page.getByText("₱1,000.00", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
-    await page.getByRole("button", { name: "Backup and restore", exact: true }).click();
+    await openDataManagement(page);
     await expect(page).toHaveURL(/view=data-management/);
     await page.reload();
     await expect(page).toHaveURL(/view=data-management/);
-    await expect(page.getByRole("heading", { name: "Backup and restore" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Data & recovery" })).toBeVisible();
     await page.goto("/?view=account&accountId=missing-account");
     await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
     await expect(page).toHaveURL(/view=accounts/);
@@ -210,7 +226,7 @@ test("system appearance changes live and narrow account rows stay within the vie
 
     await page.getByRole("button", { name: "View account Long household emergency account", exact: true }).click();
     await page.getByRole("button", { name: "Transaction history", exact: true }).click();
-    const backLinkColors = await page.getByText("Back to account", { exact: true }).evaluate((element) => ({
+    const backLinkColors = await page.getByRole("button", { name: "Back to account", exact: true }).evaluate((element) => ({
       foreground: getComputedStyle(element).color,
       background: getComputedStyle(document.body).backgroundColor,
     }));
@@ -232,18 +248,19 @@ test("selecting a backup reviews it before local data can be replaced", async ({
     const page = await context.newPage();
     await finishSetup(page);
     const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Backup and restore", exact: true }).click();
+    await openDataManagement(page);
     await page.getByRole("button", { name: "Export backup", exact: true }).click();
     const download = await downloadPromise;
     const backup = await (await import("node:fs/promises")).readFile(await download.path());
-    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+    await leaveDataManagement(page);
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
 
     await page.getByRole("button", { name: "Add wallet", exact: true }).click();
     await page.getByLabel("Account name", { exact: true }).fill("Reserve");
     await page.getByRole("button", { name: "Save account", exact: true }).click();
     await expect(page.getByText("Reserve", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Backup and restore", exact: true }).click();
+    await openDataManagement(page);
     const chooserPromise = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Restore backup", exact: true }).click();
     const chooser = await chooserPromise;
@@ -252,9 +269,10 @@ test("selecting a backup reviews it before local data can be replaced", async ({
     await expect(page.getByText("candidate.kuwi.json", { exact: true })).toBeVisible();
     await expect(page.getByText("Accounts in backup: 1", { exact: true })).toBeVisible();
     await expect(page.getByText(/Exported/)).toBeVisible();
-    await expect(page.getByText(/replacing this browser's local data/i)).toBeVisible();
-    await page.getByRole("button", { name: "Cancel restore", exact: true }).click();
-    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+    await expect(page.getByText(/Replacing local data will replace the accounts, activity, transfers, and budgets saved in this browser\./i)).toBeVisible();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await leaveDataManagement(page);
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
 
     await expect(page.getByText("Reserve", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
@@ -534,7 +552,6 @@ test("backup round trip rejects bad files and reopens offline with the restored 
       buffer: Buffer.from("not a Kuwi backup"),
     });
     await expect(page.getByRole("alert")).toContainText("not valid JSON");
-    await expect(page.getByText("Cash: ₱904.75")).toBeVisible();
 
     const broken = { ...backup, data: { ...backup.data, expenses: [] } };
     await restoreFile(page, {
@@ -543,7 +560,6 @@ test("backup round trip rejects bad files and reopens offline with the restored 
       buffer: Buffer.from(JSON.stringify(broken)),
     });
     await expect(page.getByRole("alert")).toContainText("integrity");
-    await expect(page.getByText("Cash: ₱904.75")).toBeVisible();
 
     const badReference = structuredClone(backup);
     badReference.data.expenses[0].account_id = "missing-account";
@@ -553,7 +569,6 @@ test("backup round trip rejects bad files and reopens offline with the restored 
       buffer: Buffer.from(JSON.stringify(withValidDigest(badReference))),
     });
     await expect(page.getByRole("alert")).toContainText("reference");
-    await expect(page.getByText("Cash: ₱904.75")).toBeVisible();
 
     const orphanedOperation = structuredClone(backup);
     orphanedOperation.data.pendingTransactionOperations.find(
@@ -565,7 +580,6 @@ test("backup round trip rejects bad files and reopens offline with the restored 
       buffer: Buffer.from(JSON.stringify(withValidDigest(orphanedOperation))),
     });
     await expect(page.getByRole("alert")).toContainText("transaction operation is orphaned");
-    await expect(page.getByText("Cash: ₱904.75")).toBeVisible();
 
     const tamperedCreateReceipt = structuredClone(backup);
     tamperedCreateReceipt.data.pendingSyncOperations[0].request_fingerprint = "{}";
@@ -575,7 +589,6 @@ test("backup round trip rejects bad files and reopens offline with the restored 
       buffer: Buffer.from(JSON.stringify(withValidDigest(tamperedCreateReceipt))),
     });
     await expect(page.getByRole("alert")).toContainText("expense create receipt is invalid");
-    await expect(page.getByText("Cash: ₱904.75")).toBeVisible();
 
     const orphanedLog = structuredClone(backup);
     orphanedLog.data.pendingTransactionOperations.push({
@@ -592,7 +605,6 @@ test("backup round trip rejects bad files and reopens offline with the restored 
       buffer: Buffer.from(JSON.stringify(withValidDigest(orphanedLog))),
     });
     await expect(page.getByRole("alert")).toContainText("transaction operation is orphaned");
-    await expect(page.getByText("Cash: ₱904.75")).toBeVisible();
 
     const duplicateCurrency = structuredClone(backup);
     duplicateCurrency.data.currencies[1] = { ...duplicateCurrency.data.currencies[0] };
@@ -602,7 +614,6 @@ test("backup round trip rejects bad files and reopens offline with the restored 
       buffer: Buffer.from(JSON.stringify(withValidDigest(duplicateCurrency))),
     });
     await expect(page.getByRole("alert")).toContainText("currencies contains duplicate code");
-    await expect(page.getByText("Cash: ₱904.75")).toBeVisible();
 
     const futureExpense = structuredClone(backup);
     futureExpense.data.expenses[0].date = "9999-12-31";
@@ -612,7 +623,6 @@ test("backup round trip rejects bad files and reopens offline with the restored 
       buffer: Buffer.from(JSON.stringify(withValidDigest(futureExpense))),
     });
     await expect(page.getByRole("alert")).toContainText("expense date or planned flag is invalid");
-    await expect(page.getByText("Cash: ₱904.75")).toBeVisible();
 
     const unsupported = { ...backup, version: 99 };
     await restoreFile(page, {
@@ -621,7 +631,10 @@ test("backup round trip rejects bad files and reopens offline with the restored 
       buffer: Buffer.from(JSON.stringify(unsupported)),
     });
     await expect(page.getByRole("alert")).toContainText("version");
-    await expect(page.getByText("Cash: ₱904.75")).toBeVisible();
+    await leaveDataManagement(page);
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
+    await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱904.75");
+    await openDataManagement(page);
 
     const incomeOnlyBackup = structuredClone(backup);
     incomeOnlyBackup.schemaVersion = 4;
@@ -847,7 +860,6 @@ test("restore rejects invalid cross-currency amounts and missing transfer receip
       buffer: Buffer.from(JSON.stringify(withValidDigest(invalidAmount))),
     });
     await expect(page.getByRole("alert")).toContainText("received_amount_minor is invalid");
-    await expect(page.getByText("Cash: ₱899.00")).toBeVisible();
 
     const missingReceipt = structuredClone(backup);
     missingReceipt.data.pendingTransferOperations = [];
@@ -857,7 +869,9 @@ test("restore rejects invalid cross-currency amounts and missing transfer receip
       buffer: Buffer.from(JSON.stringify(withValidDigest(missingReceipt))),
     });
     await expect(page.getByRole("alert")).toContainText("transfer is missing its pending operation");
-    await expect(page.getByText("Cash: ₱899.00")).toBeVisible();
+    await leaveDataManagement(page);
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
+    await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱899.00");
   } finally {
     await context.close();
   }
@@ -905,8 +919,9 @@ test("a failed restore keeps saved transactions and their edit receipts", async 
       buffer: Buffer.from(backupText),
     });
     await expect(page.getByRole("alert")).toContainText("Simulated restore write failure");
-    await page.getByRole("button", { name: "Cancel restore", exact: true }).click();
-    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await leaveDataManagement(page);
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
     await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱988.00");
     await page.getByRole("button", { name: "View account Cash", exact: true }).click();
     await page.getByRole("button", { name: "Transaction history", exact: true }).click();
@@ -923,7 +938,8 @@ test("a failed restore keeps saved transactions and their edit receipts", async 
       transaction_id: preservedBackup.data.expenses[0].id,
       operation_type: "edit",
     });
-    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+    await leaveDataManagement(page);
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
 
     await page.getByRole("button", { name: "View account Cash", exact: true }).click();
     await page.getByRole("button", { name: "Add expense", exact: true }).click();

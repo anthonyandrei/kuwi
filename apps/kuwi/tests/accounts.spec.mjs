@@ -333,8 +333,16 @@ async function localDate(page, daysAgo = 0) {
  * @returns {Promise<void>} Resolves when data management is open or the page is a legacy shell.
  */
 async function openDataManagement(page) {
-  const button = page.getByRole("button", { name: "Backup and restore", exact: true });
-  if (await button.isVisible()) await button.click();
+  if (await page.getByRole("heading", { name: "Data & recovery", exact: true }).isVisible().catch(() => false)) return;
+  const oldRecoveryButton = page.getByRole("button", { name: "Backup and restore", exact: true });
+  if (await oldRecoveryButton.isVisible().catch(() => false)) {
+    await oldRecoveryButton.click();
+    return;
+  }
+  const home = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true });
+  if (await home.isVisible().catch(() => false)) await home.click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Data & recovery", exact: true }).click();
 }
 
 test("a populated legacy build updates on the same origin and reopens offline", async ({
@@ -424,7 +432,7 @@ test("a legacy expense and backup survive the shell update", async ({
     await expect(page.getByRole("status")).toHaveText("Legacy balance: ₱1224.56");
 
     const downloadPromise = page.waitForEvent("download");
-    await openDataManagement(page);
+    await page.getByRole("button", { name: "Export backup", exact: true }).click();
     await page.getByRole("button", { name: "Export backup" }).click();
     const download = await downloadPromise;
     const backup = readFileSync(await download.path());
@@ -505,6 +513,7 @@ test("a legacy expense and backup survive the shell update", async ({
     });
     await expect(page.getByRole("button", { name: "Replace local data", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Replace local data", exact: true }).click();
+    await page.getByRole("button", { name: "Replace local data", exact: true }).last().click();
     await expect(page.getByRole("button", { name: /View account Cash/ })).toContainText("₱1,224.56");
     await page.getByRole("button", { name: "View account Cash" }).click();
     await page.getByRole("button", { name: "Transaction history" }).click();
@@ -796,8 +805,8 @@ test("a failed transaction edit rolls back stored values before a later correcti
 
   await page.reload();
   await expect(page.getByText("₱988.00", { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Back to transaction history", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Back to transaction history", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByText(`Other · ${today} · Cash`)).toBeVisible();
   await page.getByRole("button", { name: "Back to account" }).click();
   await page.getByRole("button", { name: "Back to Wallet" }).click();
@@ -1107,6 +1116,7 @@ test("cross-currency transfers preserve both minor-unit amounts through history,
   });
   await expect(page.getByRole("button", { name: "Replace local data", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Replace local data", exact: true }).click();
+  await page.getByRole("button", { name: "Replace local data", exact: true }).last().click();
   await expect(page.getByRole("button", { name: "View account Yen wallet", exact: true })).toContainText("¥14,987");
 });
 
@@ -1238,7 +1248,7 @@ test("a populated budget-only v7 store retries into v8 without losing budget or 
   storageFault.current = "upgradeV7BudgetMigrationFailure";
   storageFault.disableCache = true;
   await page.goto("/");
-  await expect(page.getByRole("alert")).toContainText("no such table");
+  await expect(page.getByRole("alert")).toContainText("Kuwi couldn't open your saved data");
 
   await page.reload();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();

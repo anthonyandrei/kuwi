@@ -8,6 +8,8 @@ import {
 } from "react-native";
 import { getLocalDate } from "../transactions/entry";
 import type { Account, CreateTransferResult } from "../storage/client";
+import { FormHeader } from "../ui/ScreenControls";
+import { userFacingFailure } from "../ui/feedback";
 import { saveTransfer } from "./commands";
 import {
   canonicalTransferRate,
@@ -52,7 +54,6 @@ function formatMoney(minor: number, currency: string, digits: number): string {
  * @param accounts - Local accounts with ledger-derived balances and currency precision.
  * @param initialAccount - Account selected before opening this workspace.
  * @param onBack - Return without changing the ledger.
- * @param backLabel - Name the workspace that opened the form.
  * @param onTransfer - Publish the atomic result and receipt after storage confirms the save.
  * @returns The transfer form with eligible destinations, conversion entry, and source fee; draft values survive same-session route changes.
  */
@@ -60,19 +61,18 @@ export function TransferWorkspace({
   accounts,
   initialAccount,
   onBack,
-  backLabel,
   onTransfer,
   balancesHidden = false,
 }: {
   accounts: Account[];
   initialAccount: Account;
   onBack: () => void;
-  backLabel: string;
-  onTransfer: (result: CreateTransferResult, receipt: string) => void;
+  onTransfer: (result: CreateTransferResult) => void;
   balancesHidden?: boolean;
 }) {
   const draftKey = initialAccount.id;
   const savedDraft = transferDrafts.get(draftKey);
+  const [initialDate] = useState(getLocalDate);
   const sources = accounts.filter((item) => ["debit", "credit"].includes(item.type));
   const [fromAccountId, setFromAccountId] = useState(savedDraft?.fromAccountId ?? initialAccount.id);
   const selectedSource = sources.find((item) => item.id === fromAccountId) ?? sources[0];
@@ -216,19 +216,9 @@ export function TransferWorkspace({
       const result = await saveTransfer({ operationId: operation.current.id, ...payload });
       operation.current = null;
       transferDrafts.delete(draftKey);
-      const sent = formatMoney(sourceAmountMinor, sourceCurrency, sourceDigits);
-      const received = formatMoney(receivedAmountMinor, destinationCurrency, destinationDigits);
-      const feeText = feeMinor ? ` Fee ${formatMoney(feeMinor, sourceCurrency, sourceDigits)} ${sourceCurrency}.` : " No fee.";
-      const moved = sameCurrency
-        ? `${sent} ${sourceCurrency} from ${selectedSource.name} to ${selectedDestination.name}.`
-        : `${sent} ${sourceCurrency} from ${selectedSource.name}. ${selectedDestination.name} received ${received} ${destinationCurrency}.`;
-      const balances = balancesHidden ? "" : result.accounts
-        .filter(({ id }) => id === selectedSource.id || id === selectedDestination.id)
-        .map((account) => ` ${account.name} balance is now ${formatMoney(account.balance_minor, account.currency_code, account.decimal_places)} ${account.currency_code}.`)
-        .join("");
-      onTransfer(result, `Transfer saved. ${moved}${feeText}${balances}`);
+      onTransfer(result);
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(userFacingFailure(failure, "save"));
     } finally {
       setSaving(false);
     }
@@ -289,13 +279,25 @@ export function TransferWorkspace({
   const totalDeductionMinor = sourceAmountMinor !== null && feeMinorForSummary !== null
     ? sourceAmountMinor + feeMinorForSummary
     : null;
+  const isDirty = fromAccountId !== initialAccount.id || toAccountId !== "" || amount !== "" ||
+    receivedAmount !== "" || exchangeRate !== "1" || conversionMode !== "rate" || fee !== "" || note !== "" || date !== initialDate;
+
+  function cancelTransfer() {
+    transferDrafts.delete(draftKey);
+    setAmount("");
+    setReceivedAmount("");
+    setExchangeRate("1");
+    setFee("");
+    setNote("");
+    setDate(getLocalDate());
+    setError("");
+    setFieldError(null);
+    onBack();
+  }
 
   return (
     <View style={styles.content}>
-      <Pressable accessibilityRole="button" onPress={onBack} style={styles.back}>
-        <Text style={styles.backText}>{backLabel}</Text>
-      </Pressable>
-      <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>Transfer between accounts</Text>
+      <FormHeader title="Transfer between accounts" dirty={isDirty} onClose={cancelTransfer} disabled={saving} />
       {!sameCurrency ? <Text style={styles.copy}>Enter the exchange rate or the amount received.</Text> : null}
       {selectedSource ? (
         <View style={styles.available}>
@@ -419,20 +421,6 @@ export function TransferWorkspace({
       >
         <Text style={styles.saveText}>{saving ? "Saving…" : "Save transfer"}</Text>
         {!saving ? <Text nativeID="entry-keyboard-shortcut" style={styles.saveShortcut}>Ctrl or ⌘ + Enter</Text> : null}
-      </Pressable>
-      <Pressable accessibilityRole="button" disabled={saving} onPress={() => {
-        transferDrafts.delete(draftKey);
-        setAmount("");
-        setReceivedAmount("");
-        setExchangeRate("1");
-        setFee("");
-        setNote("");
-        setDate(getLocalDate());
-        setError("");
-        setFieldError(null);
-        onBack();
-      }} style={styles.back}>
-        <Text style={styles.backText}>Cancel</Text>
       </Pressable>
       <Text style={styles.hint}>The transfer takes effect immediately, including for a future date. Fees are recorded as expenses in {sourceCurrency}.</Text>
     </View>

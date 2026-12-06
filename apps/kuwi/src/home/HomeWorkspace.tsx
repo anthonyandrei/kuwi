@@ -161,6 +161,7 @@ export function HomeWorkspace({
   onOpenWallet,
   balancesHidden = false,
   onOpenAllActivity,
+  onOpenSettings,
 }: {
   dashboard: HomeDashboard;
   onOpenHistory: (accountId: string, transactionId?: string) => void;
@@ -169,6 +170,7 @@ export function HomeWorkspace({
   onOpenWallet: () => void;
   balancesHidden?: boolean;
   onOpenAllActivity: () => void;
+  onOpenSettings: () => void;
 }) {
   const width = useWindowDimensions().width;
   const compact = width < 360;
@@ -236,13 +238,19 @@ export function HomeWorkspace({
           <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>Home</Text>
           <Text style={styles.note}>Welcome back, {dashboard.preferred_name}.</Text>
         </View>
-        {dashboard.accounts.length ? (
+        <View style={styles.headerActions}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onOpenSettings} style={styles.iconButton}>
+            <Svg width={21} height={21} viewBox="0 0 24 24" accessible={false}>
+              <Path d="M12 8.3a3.7 3.7 0 1 0 0 7.4 3.7 3.7 0 0 0 0-7.4Zm0-5.3 1.2 1.1a8.2 8.2 0 0 1 2 .8l1.6-.4 1.4 2.4-.9 1.3c.3.7.5 1.4.5 2.1l1.1 1.2-1.1 2.5-1.7.1a8.2 8.2 0 0 1-1.6 1.2l-.4 1.7h-2.8l-.8-1.5a8.2 8.2 0 0 1-2-.8l-1.6.4-1.4-2.4.9-1.3a7.8 7.8 0 0 1-.5-2.1L4.8 8.1l1.1-2.5 1.7-.1a8.2 8.2 0 0 1 1.6-1.2l.4-1.7Z" fill="none" stroke="var(--kuwi-accent-text)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          </Pressable>
+          {dashboard.accounts.length ? (
           <Pressable accessibilityRole="button" onPress={onAddTransaction} style={styles.headerAction}>
             <Text style={styles.primaryButtonText}>Log expense</Text>
           </Pressable>
-        ) : null}
+          ) : null}
+        </View>
       </View>
-      {savedActivity ? <Text accessibilityRole="status" style={styles.saveAnnouncement}>{savedActivity.message}</Text> : null}
 
       <View nativeID="home-net-worth" style={styles.netWorthCard}>
         <View style={styles.netWorthIntro}>
@@ -427,14 +435,10 @@ export function AllActivityWorkspace({
   dashboard,
   onOpenHistory,
   onEdit,
-  confirmation,
-  onBack,
 }: {
   dashboard: HomeDashboard;
   onOpenHistory: (accountId: string, transactionId?: string) => void;
   onEdit: (accountId: string, transactionId: string) => void;
-  confirmation?: string;
-  onBack: () => void;
 }) {
   const [accountId, setAccountId] = useState("all");
   const [status, setStatus] = useState<"all" | "planned" | "posted">("all");
@@ -453,14 +457,8 @@ export function AllActivityWorkspace({
       <View style={styles.header}>
         <View style={styles.headerCopy}>
           <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>All activity</Text>
-          <Text style={styles.note}>{dashboard.accounts.length ? "Transactions and transfers across your Wallet." : "Your transactions and transfers will appear here."}</Text>
         </View>
-        <Pressable accessibilityRole="button" onPress={onBack} style={styles.backAction}>
-          <Text style={styles.smallActionText}>Back to Home</Text>
-        </Pressable>
       </View>
-
-      {confirmation ? <Text accessibilityRole="status" style={styles.saveAnnouncement}>{confirmation}</Text> : null}
 
       <View style={styles.activityFilter}>
         <Text style={styles.filterLabel}>Wallet</Text>
@@ -507,7 +505,7 @@ export function AllActivityWorkspace({
         </View>
       </View>
 
-      <Text accessibilityRole="status" style={styles.note}>
+      <Text style={styles.note}>
         {activity.length} {activity.length === 1 ? "entry" : "entries"}{accountName ? ` · ${accountName}` : ""}
       </Text>
       {activity.length === 0 ? (
@@ -576,6 +574,8 @@ const styles = StyleSheet.create({
   actionRowContent: { flex: 1, minWidth: 0 },
   editAction: { minHeight: 44, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, backgroundColor: "var(--kuwi-selected)" },
   header: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 10 },
+  iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: "var(--kuwi-selected)" },
   headerCopy: { flex: 1, minWidth: 160, gap: 2 },
   title: { color: ink, fontFamily: "system-ui", fontSize: 32, lineHeight: 38, fontWeight: "800" },
   netWorthCard: { gap: 10, padding: 18, borderRadius: 26, backgroundColor: "var(--kuwi-summary)" },

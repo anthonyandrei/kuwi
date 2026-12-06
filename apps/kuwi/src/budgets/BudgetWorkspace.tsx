@@ -2,6 +2,8 @@ import { createElement, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { database, type BudgetRecord, type BudgetState, type SaveBudgetInput, type SaveBudgetResult } from "../storage/client";
+import { FormHeader } from "../ui/ScreenControls";
+import { userFacingFailure } from "../ui/feedback";
 
 const ink = "var(--kuwi-ink)";
 const sage = "var(--kuwi-accent-button)";
@@ -126,15 +128,19 @@ export function BudgetWorkspace({
   initialState,
   onStateChange,
   onFormStateChange,
+  onSaved,
 }: {
   initialState: BudgetState;
   onStateChange: (state: BudgetState) => void;
   onFormStateChange: (open: boolean) => void;
+  onSaved?: (message: string) => void;
 }) {
   const draftKey = initialState.preferredCurrency ?? "default";
   const savedDraft = budgetDrafts.get(draftKey);
   const state = initialState;
   const [form, setForm] = useState<BudgetForm | null>(savedDraft?.form ?? null);
+  const [initialForm, setInitialForm] = useState<BudgetForm | null>(savedDraft?.form ?? null);
+  const [restoredDraft, setRestoredDraft] = useState(Boolean(savedDraft?.form));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [cycleDay, setCycleDay] = useState(savedDraft?.cycleDay ?? String(initialState.monthlyCycleStartDay));
@@ -161,7 +167,7 @@ export function BudgetWorkspace({
     const now = localDate();
     const biweeklyStartDate = current?.biweekly_start_date ?? now;
     onFormStateChange(true);
-    setForm({
+    const nextForm: BudgetForm = {
       categoryId,
       newCategoryId: "",
       newCategoryLabel: "",
@@ -173,7 +179,10 @@ export function BudgetWorkspace({
       rolloverEnabled: current?.rollover_enabled === 1,
       biweeklyStartDate,
       biweeklyEndDate: current?.biweekly_end_date ?? addDays(biweeklyStartDate, 13),
-    });
+    };
+    setInitialForm(nextForm);
+    setRestoredDraft(false);
+    setForm(nextForm);
     setError("");
     setConfirmingClear(false);
     setOperationAttempt(null);
@@ -185,7 +194,7 @@ export function BudgetWorkspace({
   function createBudget() {
     const now = localDate();
     onFormStateChange(true);
-    setForm({
+    const nextForm: BudgetForm = {
       categoryId: "",
       newCategoryId: crypto.randomUUID(),
       newCategoryLabel: "",
@@ -195,7 +204,10 @@ export function BudgetWorkspace({
       rolloverEnabled: false,
       biweeklyStartDate: now,
       biweeklyEndDate: addDays(now, 13),
-    });
+    };
+    setInitialForm(nextForm);
+    setRestoredDraft(false);
+    setForm(nextForm);
     setError("");
     setConfirmingClear(false);
     setOperationAttempt(null);
@@ -326,13 +338,16 @@ export function BudgetWorkspace({
         operationId,
       });
       onStateChange(result.state);
+      onSaved?.(remove ? "Budget removed." : "Budget saved.");
       setOperationAttempt(null);
       setForm(null);
+      setInitialForm(null);
+      setRestoredDraft(false);
       onFormStateChange(false);
       setConfirmingClear(false);
       budgetDrafts.delete(draftKey);
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(userFacingFailure(failure, "save"));
     } finally {
       setSaving(false);
     }
@@ -351,8 +366,9 @@ export function BudgetWorkspace({
     try {
       const next = await database<BudgetState>("saveMonthlyCycleStartDay", { day: Number(cycleDay) });
       onStateChange(next);
+      onSaved?.("Monthly cycle saved.");
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(userFacingFailure(failure, "save"));
     } finally {
       setSavingCycleDay(false);
     }
@@ -363,6 +379,8 @@ export function BudgetWorkspace({
    */
   function cancelEdit() {
     setForm(null);
+    setInitialForm(null);
+    setRestoredDraft(false);
     onFormStateChange(false);
     setError("");
     setOperationAttempt(null);
@@ -389,15 +407,25 @@ export function BudgetWorkspace({
     </Pressable>
   );
   const availableCategories = state.categories.filter((category) => !budgetCategoryIds.has(category.id));
+  const formTitle = form?.categoryId
+    ? (state.categories.find(({ id }) => id === form.categoryId)?.label ?? "Category") + " budget"
+    : form?.newCategoryLabel.trim()
+      ? form.newCategoryLabel.trim() + " budget"
+      : "Create budget";
+  const formIsDirty = Boolean(form && (restoredDraft || JSON.stringify(form) !== JSON.stringify(initialForm)));
 
   return (
     <View style={styles.content}>
-      <View style={styles.headingRow}>
-        <Text accessibilityRole="header" nativeID="route-heading" style={styles.heading}>Budgets</Text>
-        {state.budgets.length && !form ? button("Create budget", createBudget) : null}
-      </View>
-      <Text style={styles.note}>Category limits apply across all accounts.</Text>
-      <Text style={styles.note}>Budget currency: {state.preferredCurrency ?? "unavailable"}</Text>
+      {!form ? (
+        <>
+          <View style={styles.headingRow}>
+            <Text accessibilityRole="header" nativeID="route-heading" style={styles.heading}>Budgets</Text>
+            {state.budgets.length ? button("Create budget", createBudget) : null}
+          </View>
+          <Text style={styles.note}>Category limits apply across all accounts.</Text>
+          <Text style={styles.note}>Budget currency: {state.preferredCurrency ?? "unavailable"}</Text>
+        </>
+      ) : <FormHeader title={formTitle} dirty={formIsDirty} onClose={cancelEdit} disabled={saving} />}
       {error && !form ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {state.budgets.length ? (
         <View style={styles.summary}>
@@ -420,13 +448,6 @@ export function BudgetWorkspace({
       ) : null}
       {form ? (
         <View style={styles.form}>
-          <Text accessibilityRole="header" style={styles.subheading}>
-            {form.categoryId
-              ? (state.categories.find(({ id }) => id === form.categoryId)?.label ?? "Category") + " budget"
-              : form.newCategoryLabel.trim()
-                ? form.newCategoryLabel.trim() + " budget"
-                : "Create budget"}
-          </Text>
           {form.newCategoryId ? (
             <>
               <Text style={styles.label}>Choose an existing category</Text>
@@ -489,8 +510,7 @@ export function BudgetWorkspace({
             <Text accessibilityRole="alert" style={styles.error}>{error}</Text>
           ) : null}
           <Text style={styles.note}>
-            Eligible expenses in this category count toward this limit for each budget period.
-            {budgetCategoryIds.has(form.categoryId) ? " Use Remove budget to clear this limit." : ""}
+            Eligible expenses in this category count toward this limit.
           </Text>
           <Text style={styles.label}>Budget period</Text>
           <View style={styles.periods}>
@@ -557,11 +577,10 @@ export function BudgetWorkspace({
               <Text style={styles.note}>Remove this category limit?</Text>
               <View style={styles.clearActions}>
                 {button(saving ? "Removing…" : "Confirm remove budget", () => void saveBudget(true), saving)}
-                {button("Keep budget", () => setConfirmingClear(false), saving, true)}
+                {button("Cancel", () => setConfirmingClear(false), saving, true)}
               </View>
             </View>
           ) : button("Remove budget", () => { setError(""); setConfirmingClear(true); }, saving, true) : null}
-          {button("Cancel", cancelEdit, saving, true)}
         </View>
       ) : (
         <View nativeID="budget-cards" style={styles.categories}>
@@ -595,7 +614,7 @@ export function BudgetWorkspace({
           ))}
         </View>
       )}
-      <View style={styles.settings}>
+      {!form ? <View style={styles.settings}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Budget settings"
@@ -620,7 +639,7 @@ export function BudgetWorkspace({
             {button(savingCycleDay ? "Saving…" : "Save monthly cycle", () => void saveCycleDay(), savingCycleDay)}
           </View>
         ) : null}
-      </View>
+      </View> : null}
     </View>
   );
 }

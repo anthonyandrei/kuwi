@@ -30,6 +30,9 @@ import { BudgetWorkspace, clearBudgetDrafts } from "../budgets/BudgetWorkspace";
 import { AllActivityWorkspace, HomeWorkspace } from "../home/HomeWorkspace";
 import { KoalaPeek } from "../home/KoalaMascot";
 import { readWalletBalancesHidden, saveWalletBalancesHidden, WalletWorkspace } from "../wallet/WalletWorkspace";
+import { SettingsWorkspace } from "../settings/SettingsWorkspace";
+import { ActionConfirmation, BackButton, FormHeader, SuccessToast } from "../ui/ScreenControls";
+import { userFacingFailure } from "../ui/feedback";
 const currencies = [
   ["PHP", "Philippine Peso"],
   ["USD", "US Dollar"],
@@ -132,6 +135,14 @@ function routeFromLocation(search: string) {
 }
 
 type AccountForm = { mode: "create" } | { mode: "edit"; account: Account };
+type AccountFormValues = {
+  name: string;
+  type: Account["type"];
+  currency: string;
+  balance: string;
+  creditLimit: string;
+  creditOwedEnabled: boolean;
+};
 type AppRoute = { view: string; accountId?: string; mode?: string; transactionId?: string };
 
 /** Keep one local database owner while rendering navigable finance and recovery workspaces. */
@@ -188,7 +199,7 @@ export default function Home() {
   const [historyReturnRoute, setHistoryReturnRoute] = useState<AppRoute>({ view: "account" });
   const [balancesHidden, setBalancesHidden] = useState(readWalletBalancesHidden);
   const [savedActivity, setSavedActivity] = useState<{ id: string; message: string } | null>(null);
-  const [transferReceipt, setTransferReceipt] = useState("");
+  const [toast, setToast] = useState<string | null>(null);
   const [quickEntry, setQuickEntry] = useState(false);
   const quickEntryReturnView = useRef<{ view: string; accountId?: string }>({ view: "home" });
   const [quickTransferReturnAccount, setQuickTransferReturnAccount] = useState<string>();
@@ -198,13 +209,14 @@ export default function Home() {
   const [budgetOpen, setBudgetOpen] = useState(false);
   const [budgetFormOpen, setBudgetFormOpen] = useState(false);
   const wasBudgetFormOpen = useRef(false);
-  const [backupMessage, setBackupMessage] = useState("");
   const [backupCandidate, setBackupCandidate] = useState<{
     name: string;
     backup: unknown;
     details: BackupReview;
   } | null>(null);
   const [dataManagementOpen, setDataManagementOpen] = useState(false);
+  const [restoreConfirming, setRestoreConfirming] = useState(false);
+  const [accountFormInitial, setAccountFormInitial] = useState<AccountFormValues | null>(null);
   const editAccountRef = useRef<((account?: Account, navigate?: boolean) => void) | null>(null);
 
   /** Update the active workspace and its URL without mounting another database owner.
@@ -301,7 +313,7 @@ export default function Home() {
           setPhase("ready");
         },
         (failure: Error) => {
-          setError(failure.message);
+          setError(userFacingFailure(failure, "open"));
           setPhase("error");
         },
       );
@@ -314,6 +326,17 @@ export default function Home() {
         .catch(() =>
           setError("Offline caching failed. Stay online and reload to retry."),
         );
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3600);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const announceSaved = useCallback((id: string, message: string) => {
+    setSavedActivity({ id, message });
+    setToast(message);
   }, []);
 
   useEffect(() => {
@@ -339,7 +362,7 @@ export default function Home() {
       const account = currentSaved.accounts.find((item) => item.id === activeRoute.accountId);
       const view = activeRoute.view;
       const supportedViews = [
-        "home", "activity", "accounts", "account", "new-account", "edit-account", "expense", "income",
+        "home", "activity", "accounts", "account", "settings", "new-account", "edit-account", "expense", "income",
         "history", "transaction-edit", "quick-entry", "transfer", "budgets", "data-management",
         "backup-review",
       ];
@@ -353,7 +376,7 @@ export default function Home() {
       if (view === "home" || view === "activity") {
         void database<HomeDashboard | null>("dashboard")
           .then((dashboard) => setHomeDashboard(dashboard))
-          .catch((failure: Error) => setError(failure.message));
+          .catch((failure: Error) => setError(userFacingFailure(failure, "open")));
       }
       if (!["accounts", "account", "new-account", "edit-account"].includes(view)) {
         setTransactionMode(null);
@@ -369,12 +392,12 @@ export default function Home() {
           ? activeRoute.mode === "income" ? "income" : "expense"
           : view as "expense" | "income" | "history";
         setTransactionMode(mode);
-        void database<TransactionLedger>("ledger", { accountId: account.id }).then(setTransactionLedger).catch((failure: Error) => setError(failure.message));
+        void database<TransactionLedger>("ledger", { accountId: account.id }).then(setTransactionLedger).catch((failure: Error) => setError(userFacingFailure(failure, "open")));
       } else if (view === "transfer" && account) {
         setTransferOpen(true);
       } else if (view === "budgets") {
         setBudgetOpen(true);
-        void database<BudgetState>("budgetState").then(setBudgetState).catch((failure: Error) => setError(failure.message));
+        void database<BudgetState>("budgetState").then(setBudgetState).catch((failure: Error) => setError(userFacingFailure(failure, "open")));
       } else if (view === "data-management") {
         setDataManagementOpen(true);
       } else if (view === "backup-review" && !backupCandidate) {
@@ -428,6 +451,14 @@ export default function Home() {
     setOperation(null);
     if (account) {
       setAccountForm({ mode: "edit", account });
+      setAccountFormInitial({
+        name: account.name,
+        type: account.type,
+        currency: account.currency_code,
+        balance: amountText(account.balance_minor, account.currency_code),
+        creditLimit: account.credit_limit_minor === null ? "0" : amountText(account.credit_limit_minor, account.currency_code),
+        creditOwedEnabled: account.balance_minor > 0,
+      });
       setAccountName(account.name);
       setAccountType(account.type);
       setAccountCurrency(account.currency_code);
@@ -442,6 +473,14 @@ export default function Home() {
       return;
     }
     setAccountForm({ mode: "create" });
+    setAccountFormInitial({
+      name: "",
+      type: "debit",
+      currency: saved?.preferred_currency || "PHP",
+      balance: "0",
+      creditLimit: "0",
+      creditOwedEnabled: false,
+    });
     setAccountName("");
     setAccountType("debit");
     setAccountCurrency(saved?.preferred_currency || "PHP");
@@ -524,16 +563,30 @@ export default function Home() {
         );
       }
       setAccountForm(null);
+      setAccountFormInitial(null);
       setOperation(null);
+      setToast(accountForm.mode === "create" ? "Account saved." : "Account changes saved.");
       replaceView(
         accountForm.mode === "edit" && selectedAccount ? "account" : "accounts",
         accountForm.mode === "edit" ? selectedAccount?.id : undefined,
       );
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(userFacingFailure(failure, "save"));
     } finally {
       setSaving(false);
     }
+  }
+
+  function closeAccountForm() {
+    if (!accountForm) return;
+    const returnToAccount = accountForm.mode === "edit";
+    const accountId = returnToAccount ? accountForm.account.id : undefined;
+    setAccountForm(null);
+    setAccountFormInitial(null);
+    setError("");
+    setAccountFieldError(null);
+    setOperation(null);
+    backTo(returnToAccount ? "account" : "accounts", accountId);
   }
   /**
    * Load the selected account's local ledger before opening an entry or history.
@@ -553,7 +606,7 @@ export default function Home() {
       setTransactionMode(mode);
       pushView(mode, selectedAccount.id, mode);
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(userFacingFailure(failure, "open"));
     }
   }
   /** Load one account ledger before opening a Home shortcut or timeline entry.
@@ -578,7 +631,7 @@ export default function Home() {
       setTransactionMode(mode);
       pushView(mode, account.id, mode, transactionId);
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(userFacingFailure(failure, "open"));
     }
   }
   /** Read canonical category budgets and derived progress before navigation.
@@ -593,7 +646,7 @@ export default function Home() {
       setBudgetOpen(true);
       pushView("budgets");
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(userFacingFailure(failure, "open"));
     }
   }
   /** Validate onboarding amounts and commit setup through the worker's atomic command. */
@@ -623,9 +676,10 @@ export default function Home() {
         operationId: "setup:first",
       });
       setSaved(completed);
+      setToast("Your account is ready.");
       replaceView("home", undefined, undefined, undefined, true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(userFacingFailure(e, "save"));
     } finally {
       setSaving(false);
     }
@@ -636,7 +690,6 @@ export default function Home() {
   async function exportBackup() {
     setSaving(true);
     setError("");
-    setBackupMessage("");
     try {
       const backup = await database<ProductBackup>("exportBackup");
       const file = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
@@ -648,9 +701,9 @@ export default function Home() {
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setBackupMessage("Backup downloaded.");
+      setToast("Backup downloaded.");
     } catch (failure) {
-      setError(`Backup export failed: ${(failure as Error).message}`);
+      setError(userFacingFailure(failure, "export"));
     } finally {
       setSaving(false);
     }
@@ -663,7 +716,6 @@ export default function Home() {
   async function reviewBackupFile(file: File) {
     setSaving(true);
     setError("");
-    setBackupMessage("");
     try {
       let backup: unknown;
       try {
@@ -675,7 +727,7 @@ export default function Home() {
       setBackupCandidate({ name: file.name, backup, details });
       pushView("backup-review");
     } catch (failure) {
-      setError(`Backup validation failed: ${(failure as Error).message}`);
+      setError(userFacingFailure(failure, "inspect"));
     } finally {
       setSaving(false);
     }
@@ -687,7 +739,6 @@ export default function Home() {
     if (!backupCandidate || saving) return;
     setSaving(true);
     setError("");
-    setBackupMessage("");
     try {
       const restored = await database<Setup | null>("restoreBackup", { backup: backupCandidate.backup });
       clearBudgetDrafts();
@@ -700,12 +751,14 @@ export default function Home() {
       setBudgetState(null);
       setBudgetOpen(false);
       setAccountForm(null);
+      setAccountFormInitial(null);
       setBackupCandidate(null);
       setDataManagementOpen(false);
+      setRestoreConfirming(false);
       replaceView("accounts", undefined, undefined, undefined, true);
-      setBackupMessage("Backup restored.");
+      setToast("Backup restored.");
     } catch (failure) {
-      setError(`Backup restore failed: ${(failure as Error).message}`);
+      setError(userFacingFailure(failure, "restore"));
     } finally {
       setSaving(false);
     }
@@ -715,7 +768,6 @@ export default function Home() {
    */
   function chooseBackupFile() {
     setError("");
-    setBackupMessage("");
     setBackupCandidate(null);
     const picker = document.createElement("input");
     picker.type = "file";
@@ -747,6 +799,12 @@ export default function Home() {
   const directActivityEdit = routeView === "transaction-edit" && activeRoute.mode === "activity";
   const transferFromAccount = activeRoute.mode !== "wallet" && activeRoute.mode !== "quick";
   const dockedForm = ["quick-entry", "transaction-edit", "transfer"].includes(routeView) || (routeView === "budgets" && budgetFormOpen);
+  const initialAccountForm = accountFormInitial;
+  const accountFormDirty = Boolean(accountForm && initialAccountForm && (
+    accountName !== initialAccountForm.name || accountType !== initialAccountForm.type ||
+    accountCurrency !== initialAccountForm.currency || accountBalance !== initialAccountForm.balance ||
+    creditLimit !== initialAccountForm.creditLimit || creditOwedEnabled !== initialAccountForm.creditOwedEnabled
+  ));
   const onBudgetFormStateChange = useCallback((open: boolean) => {
     if (!open && wasBudgetFormOpen.current) {
       scrollPositions.current.set("budgets", 0);
@@ -804,16 +862,24 @@ export default function Home() {
     scrollRef.current?.scrollTo({ y: target.y, animated: false });
     pendingScrollRestore.current = null;
   }
+  function closeBackupReview() {
+    setBackupCandidate(null);
+    setError("");
+    backTo("data-management");
+  }
+  function closeDataManagement() {
+    setDataManagementOpen(false);
+    setError("");
+    backTo("settings");
+  }
   /** Push a main Home or Wallet route when it differs from the current route.
    * @param view - Destination main workspace.
    */
   function navigateMain(view: "home" | "activity" | "accounts") {
     if (routeView !== view) setSavedActivity(null);
-    if (view !== "accounts") setTransferReceipt("");
     if (routeView !== view) pushView(view);
   }
   function openTransfer(account: Account, fromWallet = false) {
-    setTransferReceipt("");
     setSelectedAccount(account);
     setTransferOpen(true);
     pushView("transfer", account.id, fromWallet ? "wallet" : undefined);
@@ -857,7 +923,7 @@ export default function Home() {
       setQuickEntry(true);
       pushView("quick-entry", account.id, "expense");
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(userFacingFailure(failure, "open"));
     }
   }
   return (
@@ -961,13 +1027,13 @@ export default function Home() {
                 initialState={budgetState}
                 onStateChange={setBudgetState}
                 onFormStateChange={onBudgetFormStateChange}
+                onSaved={setToast}
               />
             ) : transferOpen && selectedAccount && routeView === "transfer" ? (
               <TransferWorkspace
                 accounts={saved.accounts}
                 initialAccount={selectedAccount}
                 balancesHidden={balancesHidden}
-                backLabel={transferFromAccount ? "Back to account" : activeRoute.mode === "quick" && quickTransferReturnAccount ? "Back to add transaction" : "Back to Wallet"}
                 onBack={() => {
                   setTransferOpen(false);
                   if (transferFromAccount) backTo("account", selectedAccount.id);
@@ -975,14 +1041,14 @@ export default function Home() {
                     backTo("quick-entry", quickTransferReturnAccount);
                   else backTo("accounts");
                 }}
-                onTransfer={(result, receipt) => {
+                onTransfer={(result) => {
                   setHomeDashboard(null);
                   setSaved((current) => current ? { ...current, accounts: result.accounts } : current);
                   setSelectedAccount(result.ledger.account);
                   setTransactionLedger(result.ledger);
                   setTransactionMode(null);
                   setTransferOpen(false);
-                  setTransferReceipt(receipt);
+                  setToast("Transfer saved.");
                   if (transferFromAccount) replaceView("account", result.ledger.account.id);
                   else if (activeRoute.mode === "quick") replaceView("accounts");
                   else backTo("accounts");
@@ -999,7 +1065,6 @@ export default function Home() {
                 onOpenTransfer={quickEntry && eligibleTransferSources.length ? (accountId) => {
                   const source = eligibleTransferSources.find(({ id }) => id === accountId) ?? eligibleTransferSources[0];
                   setQuickTransferReturnAccount(activeRoute.accountId);
-                  setTransferReceipt("");
                   setSelectedAccount(source);
                   setQuickEntry(false);
                   setTransferOpen(true);
@@ -1022,7 +1087,7 @@ export default function Home() {
                   if (routeView === "quick-entry") replaceView("quick-entry", accountId, activeRoute.mode === "income" ? "income" : "expense");
                   void database<TransactionLedger>("ledger", { accountId })
                     .then(setTransactionLedger)
-                    .catch((failure: Error) => setError(failure.message));
+                    .catch((failure: Error) => setError(userFacingFailure(failure, "open")));
                 }}
                 onModeChange={(mode, accountId) => replaceView("quick-entry", accountId, mode)}
                 onBack={() => {
@@ -1050,50 +1115,53 @@ export default function Home() {
                     accounts: next.accounts,
                   } : current);
                 }}
-                onSaved={(id, message) => setSavedActivity({ id, message })}
+                onSaved={announceSaved}
               />
             ) : backupCandidate && routeView === "backup-review" ? (
               <View style={s.form}>
-                <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>Review backup</Text>
-                {button("Back to Backup and restore", () => backTo("data-management"), false, "secondary")}
-                {backupMessage ? <Text accessibilityRole="status" style={s.success}>{backupMessage}</Text> : null}
+                <FormHeader title="Review backup" dirty={false} onClose={closeBackupReview} disabled={saving} />
                 {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
                 <Text style={s.label}>{backupCandidate.name}</Text>
                 <Text style={s.note}>Exported {new Date(backupCandidate.details.exportedAt).toLocaleString()}</Text>
                 <Text style={s.note}>Accounts in backup: {backupCandidate.details.accountCount}</Text>
-                <Text style={s.warning}>Replacing this browser&apos;s local data deletes its saved accounts, transactions, transfers, and budgets.</Text>
+                <Text style={s.warning}>Replacing local data will replace the accounts, activity, transfers, and budgets saved in this browser.</Text>
                 {button(saving ? "Exporting…" : "Export current backup", () => void exportBackup(), saving, "secondary")}
-                {button(saving ? "Replacing…" : "Replace local data", () => void confirmBackupRestore(), saving)}
-                {button("Cancel restore", () => {
-                  setBackupCandidate(null);
-                  setError("");
-                  backTo("data-management");
-                }, saving, "secondary")}
+                {button("Replace local data", () => setRestoreConfirming(true), saving)}
+                <ActionConfirmation
+                  visible={restoreConfirming}
+                  title="Replace local data?"
+                  message="Your saved accounts, activity, transfers, and budgets will be replaced by this backup."
+                  cancelLabel="Cancel"
+                  confirmLabel="Replace local data"
+                  onCancel={() => setRestoreConfirming(false)}
+                  onConfirm={() => { setRestoreConfirming(false); void confirmBackupRestore(); }}
+                  disabled={saving}
+                />
               </View>
             ) : dataManagementOpen ? (
               <View style={s.dataManagement}>
-                <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>Backup and restore</Text>
-                {button("Back to Wallet", () => { setDataManagementOpen(false); backTo("accounts"); }, false, "secondary")}
-                {backupMessage ? <Text accessibilityRole="status" style={s.success}>{backupMessage}</Text> : null}
+                <View style={s.recoveryHeader}>
+                  <BackButton label="Back to Settings" onPress={closeDataManagement} />
+                  <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>Data &amp; recovery</Text>
+                </View>
                 {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
-                <Text style={s.note}>Export a recovery copy or review a backup before it replaces this browser&apos;s local data.</Text>
+                <Text style={s.note}>Export a backup or review one before replacing local data.</Text>
                 {button(saving ? "Exporting…" : "Export backup", () => void exportBackup(), saving)}
                 {button(saving ? "Checking…" : "Restore backup", chooseBackupFile, saving, "secondary")}
-                {saved.accounts.map((item) => (
-                  <Text key={item.id} style={s.note}>{item.name}: {balancesHidden ? "••••••" : formatMoney(item.balance_minor, item.currency_code)}</Text>
-                ))}
               </View>
+            ) : routeView === "settings" ? (
+              <SettingsWorkspace
+                onBack={() => backTo("home")}
+                onOpenRecovery={() => { setDataManagementOpen(true); pushView("data-management"); }}
+              />
             ) : accountForm && ["new-account", "edit-account"].includes(routeView) ? (
               <View style={s.form}>
-                <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>
-                  {accountForm.mode === "create" ? "New account" : "Edit account"}
-                </Text>
-                {button(
-                  accountForm.mode === "edit" ? "Back to account" : "Back to Wallet",
-                  () => backTo(accountForm.mode === "edit" ? "account" : "accounts", accountForm.mode === "edit" ? selectedAccount?.id : undefined),
-                  false,
-                  "secondary",
-                )}
+                <FormHeader
+                  title={accountForm.mode === "create" ? "New account" : "Edit account"}
+                  dirty={accountFormDirty}
+                  onClose={closeAccountForm}
+                  disabled={saving}
+                />
                 <Text style={s.label}>Account name</Text>
                 <TextInput
                   accessibilityLabel="Account name"
@@ -1212,14 +1280,6 @@ export default function Home() {
                   () => void saveAccount(),
                   saving,
                 )}
-                {button("Cancel", () => {
-                  const returnToAccount = accountForm.mode === "edit";
-                  setAccountForm(null);
-                  setError("");
-                  setAccountFieldError(null);
-                  setOperation(null);
-                  backTo(returnToAccount ? "account" : "accounts", returnToAccount ? selectedAccount?.id : undefined);
-                }, saving, "secondary")}
               </View>
             ) : dockedForm ? (
               <Text accessibilityRole="status" style={s.copy}>Opening the form…</Text>
@@ -1232,6 +1292,7 @@ export default function Home() {
                 onOpenWallet={() => navigateMain("accounts")}
                 balancesHidden={balancesHidden}
                 onOpenAllActivity={() => pushView("activity")}
+                onOpenSettings={() => pushView("settings")}
               />
             ) : <Text style={s.copy}>Loading your activity…</Text>
             : routeView === "activity" ? homeDashboard ? (
@@ -1243,8 +1304,6 @@ export default function Home() {
                   setTransactionLedger(null);
                   pushView("transaction-edit", accountId, "activity", transactionId);
                 }}
-                confirmation={savedActivity?.message}
-                onBack={() => navigateMain("home")}
               />
             ) : <Text accessibilityRole="status" style={s.copy}>Loading your activity…</Text>
             : routeView === "account" && selectedAccount ? (
@@ -1252,10 +1311,7 @@ export default function Home() {
                 <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>
                   {selectedAccount.name}
                 </Text>
-                {button("Back to Wallet", () => { setSelectedAccount(null); backTo("accounts"); }, false, "secondary")}
-                {backupMessage ? <Text accessibilityRole="status" style={s.success}>{backupMessage}</Text> : null}
-                {savedActivity ? <Text accessibilityRole="status" style={s.success}>{savedActivity.message}</Text> : null}
-                {transferReceipt ? <Text accessibilityRole="status" style={s.success}>{transferReceipt}</Text> : null}
+                <BackButton label="Back to Wallet" onPress={() => { setSelectedAccount(null); backTo("accounts"); }} />
                 <Text style={s.note}>
                   {selectedAccount.type === "assets" ? "Assets" : selectedAccount.type === "credit" ? "Credit" : "Debit"} account
                 </Text>
@@ -1281,26 +1337,21 @@ export default function Home() {
               </View>
             ) : (
               <>
-                {backupMessage ? <Text accessibilityRole="status" style={s.success}>{backupMessage}</Text> : null}
                 <WalletWorkspace
                   accounts={saved.accounts}
                   formatMoney={formatMoney}
                   onOpenAccount={(account) => {
-                    setTransferReceipt("");
                     setSelectedAccount(account);
                     pushView("account", account.id);
                   }}
                   onEditAccount={(account) => editAccount(account)}
                   onAddAccount={() => editAccount()}
                   onTransfer={openTransfer}
-                  transferReceipt={transferReceipt}
-                  onOpenDataManagement={() => { setDataManagementOpen(true); pushView("data-management"); }}
                   hidden={balancesHidden}
                   onToggleVisibility={() => {
                     const next = !balancesHidden;
                     if (!saveWalletBalancesHidden(next)) return false;
                     setBalancesHidden(next);
-                    if (next) setTransferReceipt("");
                     return true;
                   }}
                 />
@@ -1325,7 +1376,7 @@ export default function Home() {
                 </Text>
                 {button("Continue offline", () => setStep(1))}
                 <Text style={s.note}>
-                  Safari and the Home Screen app keep separate data. If you switch, open Wallet, choose Backup and restore, export a backup, then restore it in the Home Screen app.
+                  Safari and the Home Screen app keep separate data. Use Settings → Data &amp; recovery to move a backup between them.
                 </Text>
               </>
             ) : step === 1 ? (
@@ -1348,6 +1399,7 @@ export default function Home() {
               </>
             ) : step === 4 ? (
               <>
+                <BackButton label="Back" onPress={() => intro > 0 ? setIntro(intro - 1) : setStep(1)} />
                 <Text style={s.title}>
                   {
                     [
@@ -1374,6 +1426,7 @@ export default function Home() {
               </>
             ) : step === 2 ? (
               <>
+                <BackButton label="Back to your name" onPress={() => setStep(1)} />
                 <Text style={s.title}>Your main currency</Text>
                 <Text style={s.copy}>
                   {currencies.find((item) => item[0] === currency)?.[1]} (
@@ -1402,10 +1455,10 @@ export default function Home() {
                   </Pressable>
                 ))}
                 {button("Next", () => setStep(3))}
-                {button("Back", () => setStep(1))}
               </>
             ) : (
               <>
+                <BackButton label="Back to currency" onPress={() => setStep(2)} disabled={saving} />
                 <Text style={s.title}>Your first account</Text>
                 <Text style={s.label}>Account name</Text>
                 <TextInput
@@ -1430,7 +1483,6 @@ export default function Home() {
                   () => void finish(),
                   saving,
                 )}
-                {button("Back", () => setStep(2), saving)}
               </>
             )}
           </View>
@@ -1470,6 +1522,7 @@ export default function Home() {
           </Pressable>
         </View>
       ) : null}
+      <SuccessToast message={toast} />
     </View>
   );
 }
@@ -1546,6 +1599,7 @@ const s = StyleSheet.create({
   accounts: { gap: 16 },
   dataManagement: { gap: 14 },
   form: { gap: 14 },
+  recoveryHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
   accountDetails: { gap: 12 },
   sectionTitle: { fontSize: 24, lineHeight: 30, fontWeight: "700", color: ink },
   accountHeading: {
@@ -1568,7 +1622,7 @@ const s = StyleSheet.create({
   balance: { fontSize: 36, fontWeight: "600", color: ink },
   bottomNav: { width: "100%", flexShrink: 0, flexDirection: "row", justifyContent: "center", alignItems: "flex-end", gap: 9, paddingTop: 50, paddingBottom: "max(12px, env(safe-area-inset-bottom))", paddingLeft: "max(12px, env(safe-area-inset-left))", paddingRight: "max(12px, env(safe-area-inset-right))" },
   bottomNavHome: { paddingTop: 12 },
-  navPill: { flex: 1, maxWidth: 360, flexDirection: "row", alignItems: "center", gap: 2, padding: 5, borderRadius: 999, borderWidth: 1, borderColor: "var(--kuwi-border)", backgroundColor: "color-mix(in srgb, var(--kuwi-surface) 82%, transparent)", shadowColor: "#000000", shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+  navPill: { flex: 1, minWidth: 0, maxWidth: 360, flexDirection: "row", alignItems: "center", gap: 2, padding: 5, borderRadius: 999, borderWidth: 1, borderColor: "var(--kuwi-border)", backgroundColor: "color-mix(in srgb, var(--kuwi-surface) 82%, transparent)", shadowColor: "#000000", shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   navItem: { flex: 1, minWidth: 0, minHeight: 52, alignItems: "center", justifyContent: "center", gap: 1, borderRadius: 999 },
   navItemSelected: { backgroundColor: "var(--kuwi-selected)" },
   navLabel: { color: "var(--kuwi-secondary-text)", fontSize: 11, lineHeight: 15, fontWeight: "600" },

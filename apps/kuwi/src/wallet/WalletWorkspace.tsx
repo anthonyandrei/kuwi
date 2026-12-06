@@ -92,8 +92,6 @@ export function saveWalletBalancesHidden(hidden: boolean) {
  * @param onEditAccount - Opens the account editor.
  * @param onAddAccount - Starts account creation.
  * @param onTransfer - Starts a transfer from an eligible account in the Wallet list.
- * @param transferReceipt - Latest confirmed transfer for this visit.
- * @param onOpenDataManagement - Opens backup and restore tools.
  */
 export function WalletWorkspace({
   accounts,
@@ -102,8 +100,6 @@ export function WalletWorkspace({
   onEditAccount,
   onAddAccount,
   onTransfer,
-  transferReceipt,
-  onOpenDataManagement,
   hidden,
   onToggleVisibility,
 }: {
@@ -113,8 +109,6 @@ export function WalletWorkspace({
   onEditAccount: (account: Account) => void;
   onAddAccount: () => void;
   onTransfer: (account: Account, fromWallet: boolean) => void;
-  transferReceipt: string;
-  onOpenDataManagement: () => void;
   hidden: boolean;
   onToggleVisibility: () => boolean;
 }) {
@@ -222,7 +216,6 @@ export function WalletWorkspace({
         </Pressable>
       </View>
 
-      {transferReceipt ? <Text accessibilityRole="status" style={styles.receipt}>{transferReceipt}</Text> : null}
       {transferSource ? (
         <Pressable accessibilityRole="button" style={styles.transferAction} onPress={() => onTransfer(transferSource, true)}>
           <Text style={styles.actionText}>Transfer between accounts</Text>
@@ -341,9 +334,6 @@ export function WalletWorkspace({
         </View>
       ) : null}
       <View style={styles.walletTools}>
-        <Pressable accessibilityRole="button" onPress={onOpenDataManagement} style={styles.toolAction}>
-          <Text style={styles.actionText}>Backup and restore</Text>
-        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Wallet settings"

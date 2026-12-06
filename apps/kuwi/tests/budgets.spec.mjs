@@ -108,12 +108,21 @@ async function openBudgets(page) {
   await expect(page.getByRole("heading", { name: "Budgets", level: 1 })).toBeVisible();
 }
 
-/** Open the backup tools from the account list.
- * @param {import("@playwright/test").Page} page - Product page with the account list open.
+/** Open backup tools from Home Settings.
+ * @param {import("@playwright/test").Page} page - Product page to navigate.
  * @returns {Promise<void>} Resolves after data management opens.
  */
 async function openDataManagement(page) {
-  await page.getByRole("button", { name: "Backup and restore", exact: true }).click();
+  if (await page.getByRole("heading", { name: "Data & recovery", exact: true }).isVisible().catch(() => false)) return;
+  const home = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true });
+  if (await home.isVisible().catch(() => false)) await home.click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Data & recovery", exact: true }).click();
+}
+
+async function leaveDataManagement(page) {
+  await page.getByRole("button", { name: "Back to Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Home", exact: true }).click();
 }
 
 test("main navigation stays available on Budgets", async ({ page }) => {
@@ -127,15 +136,18 @@ test("main navigation stays available on Budgets", async ({ page }) => {
   await expect(page.getByTestId("budgets-koala-peek")).toBeVisible();
   await expect(page.getByTestId("wallet-koala-peek")).toHaveCount(0);
   const pill = navigation.locator("#main-navigation-pill");
-  const budgetsPeekBox = await page.getByTestId("budgets-koala-peek").boundingBox();
-  const budgetsPillBox = await pill.boundingBox();
-  expect(budgetsPeekBox.y + budgetsPeekBox.height).toBeLessThanOrEqual(budgetsPillBox.y);
+  const expectPeekOnRim = async (peek) => {
+    await expect.poll(async () => {
+      const peekBox = await peek.boundingBox();
+      const pillBox = await pill.boundingBox();
+      return Boolean(peekBox && pillBox && peekBox.y + peekBox.height <= pillBox.y);
+    }).toBe(true);
+  };
+  await expectPeekOnRim(page.getByTestId("budgets-koala-peek"));
   await navigation.getByRole("button", { name: "Wallet", exact: true }).click();
   await expect(page.getByTestId("wallet-koala-peek")).toBeVisible();
   await expect(page.getByTestId("budgets-koala-peek")).toHaveCount(0);
-  const walletPeekBox = await page.getByTestId("wallet-koala-peek").boundingBox();
-  const walletPillBox = await pill.boundingBox();
-  expect(walletPeekBox.y + walletPeekBox.height).toBeLessThanOrEqual(walletPillBox.y);
+  await expectPeekOnRim(page.getByTestId("wallet-koala-peek"));
   await budgets.click();
   await expect(budgets).toHaveAttribute("aria-current", "page");
   await budgets.click();
@@ -145,6 +157,18 @@ test("main navigation stays available on Budgets", async ({ page }) => {
   await expect(budgets).toHaveAttribute("aria-current", "page");
   await page.goBack();
   await expect(navigation.getByRole("button", { name: "Wallet", exact: true })).toHaveAttribute("aria-current", "page");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(() => page.getByTestId("wallet-koala-peek").evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
+  await budgets.click();
+  const budgetPeek = page.getByTestId("budgets-koala-peek");
+  await expectPeekOnRim(budgetPeek);
+  await expect(budgetPeek).toHaveCSS("animation-name", "none");
+  await navigation.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page.locator("#koala-wave-arm")).toHaveCSS("animation-name", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(page.locator("#koala-wave-arm")).toHaveCount(1);
+  await expect(page.locator("#koala-wave-arm")).toHaveCSS("animation-name", "kuwi-koala-wave");
 });
 
 test("monthly cycle preference changes budget periods and survives backup restore", async ({ page }) => {
@@ -188,6 +212,7 @@ test("monthly cycle preference changes budget periods and survives backup restor
   });
   await expect(page.getByRole("button", { name: "Replace local data", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Replace local data", exact: true }).click();
+  await page.getByRole("button", { name: "Replace local data", exact: true }).last().click();
   await expect(page.getByText("Backup restored.", { exact: true })).toBeVisible();
   await openBudgets(page);
   await page.getByRole("button", { name: "Budget settings", exact: true }).click();
@@ -343,7 +368,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     });
     expect(backup.data.budgets[0]).not.toHaveProperty("spent");
 
-    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+    await leaveDataManagement(page);
     await openBudgets(page);
     await page.getByRole("button", { name: "Edit Food budget", exact: true }).click();
     await page.getByLabel("Budget amount", { exact: true }).fill("0");
@@ -365,6 +390,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     });
     await expect(page.getByRole("button", { name: "Replace local data", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Replace local data", exact: true }).click();
+    await page.getByRole("button", { name: "Replace local data", exact: true }).last().click();
     await expect(page.getByText("Backup restored.", { exact: true })).toBeVisible();
     await openBudgets(page);
     await expect(page.getByText("2% used")).toBeVisible();
@@ -389,7 +415,8 @@ test("failed budget writes roll back and unchanged retries retain one operation"
   await page.getByRole("button", { name: "Save budget", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Simulated budget operation write failure");
 
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
   await openWallet(page);
   await openBudgets(page);
   await expect(page.getByRole("button", { name: "Edit Food budget", exact: true })).toHaveCount(0);

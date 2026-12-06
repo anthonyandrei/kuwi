@@ -16,7 +16,7 @@ export function KoalaMascot({
   testID?: string;
 }) {
   const reducedMotion = useReducedMotion();
-  const [waving, setWaving] = useState(pose === "greeting" && !reducedMotion);
+  const waving = pose === "greeting" && !reducedMotion;
   const [blink, setBlink] = useState(false);
   const [twitchingEar, setTwitchingEar] = useState(false);
   const [breathing] = useState(() => new Animated.Value(0));
@@ -31,7 +31,6 @@ export function KoalaMascot({
       return;
     }
 
-    const waveTimer = setTimeout(() => setWaving(false), 1500);
     const blinkTimers = new Set<ReturnType<typeof setTimeout>>();
     const blinkInterval = setInterval(() => {
       setBlink(true);
@@ -62,7 +61,6 @@ export function KoalaMascot({
     tiltLoop.start();
 
     return () => {
-      clearTimeout(waveTimer);
       clearInterval(blinkInterval);
       clearInterval(earInterval);
       for (const timer of blinkTimers) clearTimeout(timer);
@@ -108,14 +106,17 @@ export function KoalaMascot({
           <G stroke="#283132" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
             <Path d="M63 131c-12 2-21 9-16 14 4 5 19 4 26-1l17-1c9 5 24 7 28 1 3-6-7-12-16-13" fill="#7b8d8e" />
             <Path d="M57 115c6-13 14-20 26-20 15 0 25 9 30 22 7 19-6 29-30 29-25 0-34-10-26-31Z" fill={`url(#fur-${pose})`} />
-            {!(animated && waving) ? <Path d="M65 114c-6 2-12 9-12 16 0 5 3 8 7 7 5 0 11-5 13-10 3-6 0-11-4-13-1-1-3-1-4 0ZM101 114c-6 2-9 7-6 13 2 5 8 10 13 10 4 1 7-2 7-7 0-7-6-14-12-16-1-1-2-1-2 0Z" fill="#97a9a7" /> : (
+            <Path d="M65 114c-6 2-12 9-12 16 0 5 3 8 7 7 5 0 11-5 13-10 3-6 0-11-4-13-1-1-3-1-4 0Z" fill="#97a9a7" />
+            {animated && waving ? (
               <>
-                <Path d="M107 125c7-12 13-19 20-25" fill="none" stroke="#7b8d8e" strokeWidth={8} />
-                <Path d="M121 99c-6-3-8-11-5-17 2-4 6-5 9-2 3-6 10-5 11 1 5-2 9 2 7 7-2 8-9 14-18 16Z" fill="#97a9a7" />
-                <Path d="m125 88 2-2m7 1 2 2" fill="none" stroke="#283132" strokeWidth={1.5} />
-                <Path d="m138 83 4-5m2 12 6-1" fill="none" stroke="#538c36" strokeWidth={2} />
+                <G id="koala-wave-arm">
+                  <Path d="M107 125c7-12 13-19 20-25" fill="none" stroke="#7b8d8e" strokeWidth={8} />
+                  <Path d="M121 99c-6-3-8-11-5-17 2-4 6-5 9-2 3-6 10-5 11 1 5-2 9 2 7 7-2 8-9 14-18 16Z" fill="#97a9a7" />
+                  <Path d="m125 88 2-2m7 1 2 2" fill="none" stroke="#283132" strokeWidth={1.5} />
+                  <Path d="m138 83 4-5m2 12 6-1" fill="none" stroke="#538c36" strokeWidth={2} />
+                </G>
               </>
-            )}
+            ) : <Path d="M101 114c-6 2-9 7-6 13 2 5 8 10 13 10 4 1 7-2 7-7 0-7-6-14-12-16-1-1-2-1-2 0Z" fill="#97a9a7" />}
             <Path d="M71 132c0-10 5-16 13-16 10 0 17 8 17 16 0 7-7 11-16 11-8 0-14-4-14-11Z" fill="#e2ebe2" stroke="none" />
             <Path d="M55 108c15 4 39 6 56-1l3 9c-6 4-14 7-23 7l-12 12-7-13c-7-1-14-3-19-7Z" fill="#64834b" />
             <Path d="M61 111c15 4 31 5 44 0M76 122l4 7" fill="none" stroke="#b8cc8e" strokeWidth={1.6} />
@@ -162,7 +163,7 @@ export function KoalaMascot({
 
 export function KoalaPeek({ pose, testID }: { pose: "wallet-peek" | "budget-peek"; testID?: string }) {
   return (
-    <View testID={testID} pointerEvents="none" accessibilityElementsHidden style={styles.peekClip}>
+    <View testID={testID} nativeID={pose === "wallet-peek" ? "koala-wallet-peek" : "koala-budget-peek"} pointerEvents="none" accessibilityElementsHidden style={styles.peekClip}>
       <KoalaMascot pose={pose} size={82} />
     </View>
   );

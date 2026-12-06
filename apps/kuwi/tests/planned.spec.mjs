@@ -213,12 +213,21 @@ ${dateHelper.replace("function localDate() {", "function localDate() {\n  if (__
   },
 });
 
-/** Open backup tools from the account list.
- * @param {import("@playwright/test").Page} page - Product page with the account list open.
+/** Open backup tools from Home Settings.
+ * @param {import("@playwright/test").Page} page - Product page to navigate.
  * @returns {Promise<void>} Resolves after data management opens.
  */
 async function openDataManagement(page) {
-  await page.getByRole("button", { name: "Backup and restore", exact: true }).click();
+  if (await page.getByRole("heading", { name: "Data & recovery", exact: true }).isVisible().catch(() => false)) return;
+  const home = page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true });
+  if (await home.isVisible().catch(() => false)) await home.click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Data & recovery", exact: true }).click();
+}
+
+async function discardOpenEntry(page) {
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
 }
 
 /** Freeze the page clock at local noon for one controlled date-only journey.
@@ -374,6 +383,7 @@ test("future entries remain planned across offline reopening and log on explicit
   });
   await expect(page.getByRole("button", { name: "Replace local data", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Replace local data", exact: true }).click();
+  await page.getByRole("button", { name: "Replace local data", exact: true }).last().click();
   await expect(page.getByText("Backup restored.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱997.00");
   await page.evaluate(async () => navigator.serviceWorker.ready);
@@ -466,7 +476,7 @@ test("a create retry after logging replays its original planned request", async 
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Simulated lost planned expense reply");
 
-  await page.getByRole("button", { name: "Back to account", exact: true }).click();
+  await discardOpenEntry(page);
   await page.clock.fastForward(24 * 60 * 60 * 1000);
   await setWorkerDate(page, "2026-11-08");
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
@@ -506,7 +516,7 @@ test("a create retry after correction keeps the corrected row and original plan 
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Simulated lost planned expense reply");
 
-  await page.getByRole("button", { name: "Back to account", exact: true }).click();
+  await discardOpenEntry(page);
   await page.clock.fastForward(24 * 60 * 60 * 1000);
   await setWorkerDate(page, "2026-11-08");
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
