@@ -94,10 +94,45 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await expect(button("View account Cash")).toContainText(`₱${amount}`);
       };
       await checkBudget("500.00");
+      if (phone) {
+        for (let count = 2; count <= 12; count += 1) {
+          await activate(nav("Wallet"));
+          await activate(button("Add wallet"));
+          await page.getByLabel("Account name", { exact: true }).fill(`Spare ${count}`);
+          await activate(button("Save account"));
+          await expect(button(`View account Spare ${count}`)).toBeVisible();
+        }
+        await activate(nav("Home"));
+      }
       await activate(nav("Activity"));
       const foodExpense = () => page.getByRole("button", { name: /Posted expense, Food,/ });
       await activate(nav("Add transaction"));
       await enter("Expense amount", "125.50", "Save expense");
+      await activate(button("Date, Today"));
+      const quickDate = page.getByLabel("Expense date", { exact: true });
+      await quickDate.fill("");
+      await expect(quickDate).toHaveValue("");
+      await activate(button("Done"));
+      await expect(button("Date, Choose date")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Add transaction", exact: true })).toBeVisible();
+      await button("Save expense").click();
+      await expect(page.getByRole("alert")).toHaveText("Choose a valid expense date.");
+      await activate(button("Date, Choose date"));
+      await activate(button("Today"));
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      if (phone) {
+        await activate(button("Wallet, Cash · PHP"));
+        const walletOptions = page.getByTestId("quick-picker-options");
+        const lastWallet = page.getByRole("button", { name: /Spare 12 · PHP/ });
+        await expect(page.getByRole("heading", { name: "Choose wallet", exact: true })).toBeVisible();
+        await expect(button("Done")).toBeInViewport({ ratio: 1 });
+        await expect.poll(() => walletOptions.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+        await capture("wallet-picker");
+        await lastWallet.scrollIntoViewIfNeeded();
+        await expect(lastWallet).toBeInViewport();
+        await expect(button("Done")).toBeInViewport({ ratio: 1 });
+        await activate(button("Done"));
+      }
       await activate(button("Category, Other"));
       await activate(button("Food"));
       await expect(page.getByRole("heading", { name: "Choose category", exact: true })).toHaveCount(0);
@@ -176,6 +211,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await activate(nav("Add transaction"));
         await activate(button("Transfer"));
       } else await activate(button("Transfer between accounts"));
+      await page.getByLabel("To account").selectOption({ label: "Reserve" });
       await expect(page.getByLabel("To account").locator("option:checked")).toHaveText("Reserve");
       await enter("Transfer amount", "100", "Save transfer");
       await capture("transfer");

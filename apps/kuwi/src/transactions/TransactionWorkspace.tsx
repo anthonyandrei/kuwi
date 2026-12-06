@@ -189,10 +189,12 @@ export function TransactionWorkspace({
       ? validateIncomeDate(date)
       : validateExpenseDate(date);
     if (dateError) {
-      setEditDetailsOpen(true);
+      if (!quickEntry) setEditDetailsOpen(true);
       setError("");
       setFieldError({ field: "date", message: dateError });
-      requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[aria-label="${isIncome ? "Income" : "Expense"} date"]`)?.focus());
+      if (!quickEntry) {
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[aria-label="${isIncome ? "Income" : "Expense"} date"]`)?.focus());
+      }
       return;
     }
 
@@ -733,7 +735,10 @@ export function TransactionWorkspace({
   );
   const quickDateLabel = date === today
     ? "Today"
-    : new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric" }).format(new Date(`${date}T12:00:00`));
+    : validateExpenseDate(date)
+      ? "Choose date"
+      : new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric" }).format(new Date(`${date}T12:00:00`));
+  const quickPickerLabel = quickPicker === "account" ? "Choose wallet" : quickPicker === "category" ? "Choose category" : "Choose date";
   const title = editing
     ? `Edit ${isIncome ? "income" : "expense"}`
     : quickEntry ? "Add transaction" : isIncome ? "Add income" : "Add an expense";
@@ -761,6 +766,7 @@ export function TransactionWorkspace({
             </Pressable>
           ))}
         </View>
+        {fieldError?.field === "date" ? <Text accessibilityRole="alert" style={styles.error}>{fieldError.message}</Text> : null}
         <View style={styles.entryModes}>
           <Pressable
             accessibilityRole="button"
@@ -822,45 +828,45 @@ export function TransactionWorkspace({
         {saveButton}
         <Modal transparent visible={Boolean(quickPicker)} animationType="slide" onRequestClose={() => setQuickPicker(null)}>
           <View style={styles.pickerOverlay}>
-            <View accessibilityViewIsModal accessibilityLabel={quickPicker === "account" ? "Choose wallet" : quickPicker === "category" ? "Choose category" : "Choose date"} style={styles.pickerSheet}>
-              <Text accessibilityRole="header" style={styles.pickerTitle}>
-                {quickPicker === "account" ? "Choose wallet" : quickPicker === "category" ? "Choose category" : "Choose date"}
-              </Text>
-              {quickPicker === "account" ? entryAccounts.map((candidate) => (
-                <Pressable key={candidate.id} accessibilityRole="button" accessibilityState={{ selected: candidate.id === activeAccount.id }} onPress={() => {
-                  setAccountId(candidate.id);
-                  onAccountChange?.(candidate.id);
-                  setQuickPicker(null);
-                }} style={[styles.pickerOption, candidate.id === activeAccount.id && styles.pickerOptionSelected]}>
-                  <Text style={styles.categoryText}>{candidate.name} · {candidate.currency_code}</Text>
-                  <Text style={styles.accountChoiceBalance}>{balancesHidden ? "Balance hidden" : formatMoney(candidate.balance_minor, candidate.currency_code, candidate.decimal_places)}</Text>
-                </Pressable>
-              )) : null}
-              {quickPicker === "category" ? categories.map((category) => (
-                <Pressable key={category.id || "no-category"} accessibilityRole="button" accessibilityState={{ selected: category.id === categoryId }} onPress={() => {
-                  setCategoryId(category.id);
-                  setQuickPicker(null);
-                }} style={[styles.pickerOption, category.id === categoryId && styles.pickerOptionSelected]}>
-                  <Text style={styles.categoryText}>{category.label}</Text>
-                </Pressable>
-              )) : null}
-              {quickPicker === "date" ? (
-                <View style={styles.pickerDate}>
-                  <Pressable accessibilityRole="button" onPress={() => { setDate(today); setQuickPicker(null); }} style={styles.pickerOption}>
-                    <Text style={styles.categoryText}>Today</Text>
+            <View accessibilityViewIsModal accessibilityLabel={quickPickerLabel} style={styles.pickerSheet}>
+              <Text accessibilityRole="header" style={styles.pickerTitle}>{quickPickerLabel}</Text>
+              <ScrollView testID="quick-picker-options" style={styles.pickerOptions} contentContainerStyle={styles.pickerOptionsContent} keyboardShouldPersistTaps="handled">
+                {quickPicker === "account" ? entryAccounts.map((candidate) => (
+                  <Pressable key={candidate.id} accessibilityRole="button" accessibilityState={{ selected: candidate.id === activeAccount.id }} onPress={() => {
+                    setAccountId(candidate.id);
+                    onAccountChange?.(candidate.id);
+                    setQuickPicker(null);
+                  }} style={[styles.pickerOption, candidate.id === activeAccount.id && styles.pickerOptionSelected]}>
+                    <Text style={styles.categoryText}>{candidate.name} · {candidate.currency_code}</Text>
+                    <Text style={styles.accountChoiceBalance}>{balancesHidden ? "Balance hidden" : formatMoney(candidate.balance_minor, candidate.currency_code, candidate.decimal_places)}</Text>
                   </Pressable>
-                  {createElement("input", {
-                    "aria-label": isIncome ? "Income date" : "Expense date",
-                    type: "date",
-                    value: date,
-                    onChange: (event: { currentTarget: { value: string } }) => {
-                      setDate(event.currentTarget.value);
-                      if (fieldError?.field === "date") setFieldError(null);
-                    },
-                    style: { boxSizing: "border-box", width: "100%", padding: 14, border: "1px solid var(--kuwi-border)", borderRadius: 12, fontSize: 17, color: ink, backgroundColor: "var(--kuwi-surface)" },
-                  })}
-                </View>
-              ) : null}
+                )) : null}
+                {quickPicker === "category" ? categories.map((category) => (
+                  <Pressable key={category.id || "no-category"} accessibilityRole="button" accessibilityState={{ selected: category.id === categoryId }} onPress={() => {
+                    setCategoryId(category.id);
+                    setQuickPicker(null);
+                  }} style={[styles.pickerOption, category.id === categoryId && styles.pickerOptionSelected]}>
+                    <Text style={styles.categoryText}>{category.label}</Text>
+                  </Pressable>
+                )) : null}
+                {quickPicker === "date" ? (
+                  <View style={styles.pickerDate}>
+                    <Pressable accessibilityRole="button" onPress={() => { setDate(today); if (fieldError?.field === "date") setFieldError(null); setQuickPicker(null); }} style={styles.pickerOption}>
+                      <Text style={styles.categoryText}>Today</Text>
+                    </Pressable>
+                    {createElement("input", {
+                      "aria-label": isIncome ? "Income date" : "Expense date",
+                      type: "date",
+                      value: date,
+                      onChange: (event: { currentTarget: { value: string } }) => {
+                        setDate(event.currentTarget.value);
+                        if (fieldError?.field === "date") setFieldError(null);
+                      },
+                      style: { boxSizing: "border-box", width: "100%", padding: 14, border: "1px solid var(--kuwi-border)", borderRadius: 12, fontSize: 17, color: ink, backgroundColor: "var(--kuwi-surface)" },
+                    })}
+                  </View>
+                ) : null}
+              </ScrollView>
               <Pressable accessibilityRole="button" onPress={() => setQuickPicker(null)} style={styles.pickerDone}>
                 <Text style={styles.pickerDoneText}>Done</Text>
               </Pressable>
@@ -1022,6 +1028,8 @@ const styles = StyleSheet.create({
   addNote: { alignSelf: "flex-start", minHeight: 40, justifyContent: "center" },
   pickerOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "color-mix(in srgb, var(--kuwi-ink) 42%, transparent)" },
   pickerSheet: { maxHeight: "78%", gap: 10, padding: 22, paddingBottom: "max(22px, env(safe-area-inset-bottom))", borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: "var(--kuwi-page)" },
+  pickerOptions: { flex: 1, minHeight: 0 },
+  pickerOptionsContent: { gap: 10 },
   pickerTitle: { color: ink, fontSize: 21, lineHeight: 27, fontWeight: "800" },
   pickerOption: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: "var(--kuwi-surface)" },
   pickerOptionSelected: { backgroundColor: "var(--kuwi-selected)" },
