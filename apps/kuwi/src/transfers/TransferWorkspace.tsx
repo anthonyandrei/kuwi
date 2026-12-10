@@ -229,7 +229,7 @@ export function TransferWorkspace({
     width: "100%",
     minHeight: 54,
     padding: 14,
-    border: "1px solid var(--kuwi-border)",
+    border: "1px solid var(--kuwi-field-boundary)",
     borderRadius: 14,
     fontSize: 17,
     color: ink,

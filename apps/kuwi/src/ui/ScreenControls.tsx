@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { useDialogFocus } from "./dialogFocus";
 
 const ink = "var(--kuwi-ink)";
 
@@ -47,10 +48,20 @@ export function ActionConfirmation({
   onConfirm: () => void;
   disabled?: boolean;
 }) {
+  const dialogId = `confirmation-${useId()}`;
+  useDialogFocus(visible, dialogId, onCancel);
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onCancel}>
       <View style={styles.overlay}>
-        <View accessibilityRole="dialog" accessibilityViewIsModal style={styles.dialog}>
+        <View
+          nativeID={dialogId}
+          accessibilityRole="dialog"
+          accessibilityLabel={title}
+          accessibilityViewIsModal
+          aria-modal={true}
+          tabIndex={-1}
+          style={styles.dialog}
+        >
           <Text accessibilityRole="header" style={styles.dialogTitle}>{title}</Text>
           <Text style={styles.dialogMessage}>{message}</Text>
           <View style={styles.dialogActions}>

@@ -1,17 +1,28 @@
+import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { test as base, expect, webkit, chromium } from "@playwright/test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startServer } from "../scripts/serve.mjs";
+const productionWorker = readFileSync(new URL("../dist/sw.js", import.meta.url), "utf8");
+const previousProductionWorker = productionWorker.replace(
+  /^const CACHE="[^"]+", FILES=(\[[^;]+\]);/,
+  (_, sourceFiles) => {
+    const files = JSON.parse(sourceFiles);
+    return `const CACHE="kuwi-shell-before-font-removal", FILES=${JSON.stringify([...files, "/fonts/Inter-variable.ttf", "/fonts/Figtree-variable.ttf"])};`;
+  },
+);
 const test = base.extend({
   /** Provide mutable fault controls isolated to this journey. */
   storageFault: async ({}, provide) => {
-    await provide({ current: null, disableCache: false });
+    await provide({ current: null, disableCache: false, previousWorker: false });
   },
   /** Provide an independent origin with worker fault injection; close its server afterward. */
   baseURL: async ({ storageFault }, provide) => {
     const server = startServer(0, (path, bytes) => {
+      if (path === "/sw.js" && storageFault.previousWorker) return Buffer.from(previousProductionWorker);
       if (path === "/sw.js" && storageFault.disableCache) return "";
       if (path !== "/db-worker.js" || !storageFault.current) return bytes;
       const source = bytes.toString();
@@ -482,6 +493,33 @@ async function runWorkerCommand(page, command, args = {}) {
   );
 }
 
+/** Run a batch of database commands through one real worker and OPFS session. */
+async function runWorkerCommands(page, commands) {
+  return page.evaluate(async (commands) => {
+    const worker = new Worker("/db-worker.js", { type: "module" });
+    let nextId = 0;
+    const send = (command, args = {}) => new Promise((resolve, reject) => {
+      const id = ++nextId;
+      const onMessage = ({ data }) => {
+        if (data.id !== id) return;
+        worker.removeEventListener("message", onMessage);
+        if (data.error) reject(Error(data.error));
+        else resolve(data.result);
+      };
+      worker.addEventListener("message", onMessage);
+      worker.postMessage({ id, command, args });
+    });
+    try {
+      const results = [];
+      for (const { command, args } of commands) results.push(await send(command, args));
+      await send("close");
+      return results;
+    } finally {
+      worker.terminate();
+    }
+  }, commands);
+}
+
 test("failed version-three migration preserves a version-two account and can reopen", async ({
   page,
   storageFault,
@@ -555,7 +593,7 @@ test("renaming an account leaves linked expense history and balance intact", asy
   await page.getByLabel("Expense note", { exact: true }).fill("Coffee");
   const foodCategory = page.getByRole("button", { name: "Food", exact: true });
   await foodCategory.click();
-  await expect(foodCategory).toHaveAttribute("aria-selected", "true");
+  await expect(foodCategory).toHaveAttribute("aria-pressed", "true");
   await expect(foodCategory).toContainText("✓");
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
   await expect(page.getByText("₱990.00", { exact: true }).first()).toBeVisible();
@@ -621,7 +659,7 @@ test("expense journey saves history and derives the offline account balance", as
   await page.getByLabel("Expense date", { exact: true }).fill(yesterday);
   const foodCategory = page.getByRole("button", { name: "Food", exact: true });
   await foodCategory.click();
-  await expect(foodCategory).toHaveAttribute("aria-selected", "true");
+  await expect(foodCategory).toHaveAttribute("aria-pressed", "true");
   await expect(foodCategory).toContainText("✓");
   await page.getByRole("button", { name: "Save expense", exact: true }).click();
 
@@ -1896,7 +1934,7 @@ test("Wallet groups and balance visibility persist as local preferences", async 
   await page.getByRole("button", { name: "Create a group", exact: true }).click();
   await page.getByLabel("Group name", { exact: true }).fill("Everyday");
   await page.getByRole("button", { name: "Create group", exact: true }).click();
-  await page.getByRole("button", { name: "Move Cash to a group", exact: true }).click();
+  await page.getByRole("button", { name: "Move to group for Cash", exact: true }).click();
   await page.getByRole("button", { name: "Everyday", exact: true }).click();
   const group = page.getByRole("button", { name: "Everyday, 1 account", exact: true });
   await expect(group).toHaveAttribute("aria-expanded", "true");
@@ -1914,4 +1952,339 @@ test("Wallet groups and balance visibility persist as local preferences", async 
   await expect(page.getByText("Welcome back, Anthony.", { exact: true })).toBeVisible();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet" }).click();
   await expect(page.getByRole("heading", { name: "Wallet" })).toBeVisible();
+});
+
+test("Ctrl+Enter leaves an open transaction picker intact and saves after it closes", async ({ page }) => {
+  await fundedSetup(page);
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await nav.getByRole("button", { name: "Add transaction", exact: true }).click();
+  await page.getByLabel("Expense amount", { exact: true }).fill("25");
+
+  for (const [trigger, dialogName] of [
+    ["Category, Other", "Choose category"],
+    ["Wallet, Cash · PHP", "Choose wallet"],
+    ["Date, Today", "Choose date"],
+  ]) {
+    const pickerTrigger = page.getByRole("button", { name: trigger, exact: true });
+    await pickerTrigger.click();
+    const dialog = page.getByRole("dialog", { name: dialogName, exact: true });
+    await expect(dialog).toBeVisible();
+    if (dialogName === "Choose category")
+      await expect(dialog.getByRole("button", { name: "Other", exact: true })).toHaveAttribute("aria-pressed", "true");
+    if (dialogName === "Choose wallet")
+      await expect(dialog.getByRole("button", { name: "Cash · PHP" })).toHaveAttribute("aria-pressed", "true");
+    if (dialogName === "Choose date")
+      await expect(dialog.getByRole("button", { name: "Today", exact: true })).toHaveAttribute("aria-pressed", "true");
+    const firstOption = dialog.getByRole("button").first();
+    await firstOption.focus();
+    await page.keyboard.press("Control+Enter");
+    await expect(dialog).toBeVisible();
+    await expect(page.getByRole("status")).toHaveCount(0);
+    await expect(page.getByLabel("Expense amount", { exact: true })).toHaveValue("25");
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(pickerTrigger).toBeFocused();
+  }
+
+  await page.getByRole("button", { name: "Category, Other", exact: true }).click();
+  const categoryDialog = page.getByRole("dialog", { name: "Choose category", exact: true });
+  await categoryDialog.getByRole("button", { name: "Food", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Category, Food", exact: true })).toBeFocused();
+  await page.keyboard.press("Control+Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Expense saved" })).toHaveText("Expense saved.");
+  await nav.getByRole("button", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱975.00");
+});
+
+test("account forms follow Back and Forward without hiding Wallet navigation or saving drafts", async ({ page }) => {
+  await fundedSetup(page);
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await nav.getByRole("button", { name: "Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
+  await page.getByLabel("Account name", { exact: true }).fill("Unsaved wallet");
+
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Wallet", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+  for (const name of ["Home", "Activity", "Wallet", "Budgets", "Add transaction"])
+    await expect(nav.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "View account Unsaved wallet", exact: true })).toHaveCount(0);
+
+  await page.goForward();
+  await expect(page.getByRole("heading", { name: "New account", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Account name", { exact: true })).toHaveValue("Unsaved wallet");
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Wallet", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "View account Cash", exact: true }).click();
+  await page.getByRole("button", { name: "Edit account details", exact: true }).click();
+  await page.getByLabel("Account name", { exact: true }).fill("Pending rename");
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Cash", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("heading", { name: "Edit account", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Account name", { exact: true })).toHaveValue("Pending rename");
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Cash", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to Wallet", exact: true })).toBeVisible();
+});
+
+test("setup headings, currency selection, and the number pad work in a short viewport", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Make yourself at home.", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Continue offline", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "What should Kuwi call you?", level: 1 })).toBeVisible();
+  await page.getByLabel("Preferred name", { exact: true }).fill("Anthony");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "A little more clarity.", level: 1 })).toBeVisible();
+  await page.getByRole("button", { name: "Skip introduction", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your main currency", level: 1 })).toBeVisible();
+  const php = page.getByRole("button", { name: "PHP Philippine Peso", exact: true });
+  const usd = page.getByRole("button", { name: "USD US Dollar", exact: true });
+  await expect(php).toHaveAttribute("aria-pressed", "true");
+  await usd.click();
+  await expect(usd).toHaveAttribute("aria-pressed", "true");
+  await expect(php).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your first account", level: 1 })).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 256 });
+  const openPad = page.getByRole("button", { name: "Use number pad", exact: true });
+  await openPad.click();
+  const dialog = page.getByRole("dialog", { name: "Opening balance", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(openPad).toBeFocused();
+
+  await openPad.click();
+  for (const label of ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "Delete digit"]) {
+    const key = dialog.getByRole("button", { name: label, exact: true });
+    await key.scrollIntoViewIfNeeded();
+    await expect(key).toBeInViewport();
+  }
+  await expect(dialog.getByRole("button", { name: "Done", exact: true })).toBeInViewport();
+  await dialog.getByRole("button", { name: "1", exact: true }).click();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(openPad).toBeFocused();
+  await expect(page.getByLabel("Opening balance (USD)", { exact: true })).toHaveValue("1");
+});
+
+test("shared confirmation and Move to group dialogs have names and restore focus", async ({ page }) => {
+  await fundedSetup(page);
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await nav.getByRole("button", { name: "Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
+  await page.getByLabel("Account name", { exact: true }).fill("Discard me");
+  const close = page.getByRole("button", { name: "Close", exact: true });
+  await close.click();
+  const confirmation = page.getByRole("dialog", { name: "Discard changes?", exact: true });
+  await expect(confirmation).toBeVisible();
+  await expect.poll(() => confirmation.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toHaveCount(0);
+  await expect(close).toBeFocused();
+
+  await close.click();
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Wallet", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "View account Discard me", exact: true })).toHaveCount(0);
+
+  const move = page.getByRole("button", { name: "Move to group for Cash", exact: true });
+  await move.click();
+  const moveDialog = page.getByRole("dialog", { name: "Move to group", exact: true });
+  await expect(moveDialog).toBeVisible();
+  await expect.poll(() => moveDialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(moveDialog).toHaveCount(0);
+  await expect(move).toBeFocused();
+});
+
+test("transfer and transaction date field boundaries meet 3:1 in light and dark appearance", async ({ page }) => {
+  await fundedSetup(page);
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await nav.getByRole("button", { name: "Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
+  await page.getByLabel("Account name", { exact: true }).fill("Reserve");
+  await page.getByLabel("Opening balance (PHP)", { exact: true }).fill("200");
+  await page.getByRole("button", { name: "Save account", exact: true }).click();
+  await page.getByRole("button", { name: "Transfer between accounts", exact: true }).click();
+  const fromAccount = page.getByLabel("From account", { exact: true });
+  const toAccount = page.getByLabel("To account", { exact: true });
+
+  const contrast = (color, background) => page.evaluate(([colorValue, backgroundValue]) => {
+    const channel = (value) => {
+      const part = Number(value) / 255;
+      return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = (value) => {
+      const [red, green, blue] = value.match(/[0-9.]+/g).map(channel);
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const first = luminance(colorValue);
+    const second = luminance(backgroundValue);
+    return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+  }, [color, background]);
+  const checkBoundary = async (field) => {
+    const colors = await field.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { border: style.borderTopColor, background: style.backgroundColor };
+    });
+    expect(await contrast(colors.border, colors.background)).toBeGreaterThanOrEqual(3);
+  };
+
+  const openExpense = async () => {
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await nav.getByRole("button", { name: "Wallet", exact: true }).click();
+    await page.getByRole("button", { name: "View account Cash", exact: true }).click();
+    await page.getByRole("button", { name: "Add expense", exact: true }).click();
+  };
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+    await checkBoundary(fromAccount);
+    await checkBoundary(toAccount);
+    await openExpense();
+    const date = page.getByLabel("Expense date", { exact: true });
+    await page.getByLabel("Expense amount", { exact: true }).fill("1");
+    await checkBoundary(date);
+    await date.fill("");
+    await page.getByRole("button", { name: "Save expense", exact: true }).click();
+    await expect(date).toHaveAttribute("aria-invalid", "true");
+    await expect.poll(() => date.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe("none");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Discard", exact: true }).click();
+    await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+    await page.getByRole("button", { name: "Transfer between accounts", exact: true }).click();
+  }
+});
+
+test("Activity mounts a first page and reaches the oldest filtered entry", async ({ page }) => {
+  await fundedSetup(page);
+  await releaseAppForWorker(page);
+  const yesterday = await localDateOffset(page, -1);
+  const tomorrow = await localDateOffset(page, 1);
+  const state = await runWorkerCommand(page, "state");
+  const accountId = state.accounts[0].id;
+  const posted = Array.from({ length: 60 }, (_, index) => ({
+    command: "createExpense",
+    args: {
+      operationId: `audit-posted-${index}`,
+      accountId,
+      categoryId: "food",
+      amountMinor: 100,
+      date: index === 0 ? "2010-01-01" : yesterday,
+      planned: false,
+      note: `Posted ${String(index).padStart(2, "0")}`,
+    },
+  }));
+  const planned = Array.from({ length: 10 }, (_, index) => ({
+    command: "createExpense",
+    args: {
+      operationId: `audit-planned-${index}`,
+      accountId,
+      categoryId: "food",
+      amountMinor: 100,
+      date: tomorrow,
+      planned: true,
+      note: `Planned ${index}`,
+    },
+  }));
+  await runWorkerCommands(page, [...posted, ...planned]);
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await nav.getByRole("button", { name: "Activity", exact: true }).click();
+  const activityRows = page.locator('[id^="activity-"]');
+  await expect(page.getByText("70 entries", { exact: true })).toBeVisible();
+  await expect.poll(() => activityRows.count()).toBeLessThanOrEqual(50);
+  await expect(page.getByRole("button", { name: "Show older activity", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Posted", exact: true }).click();
+  await expect(page.getByText("60 entries", { exact: true })).toBeVisible();
+  await expect.poll(() => activityRows.count()).toBe(50);
+  await page.getByRole("button", { name: "Show older activity", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Posted expense, Posted 00/ })).toBeVisible();
+  await expect(activityRows).toHaveCount(60);
+  const recentDate = await page.evaluate((date) => new Intl.DateTimeFormat("en-PH", {
+    month: "long", day: "numeric", year: "numeric", timeZone: "UTC",
+  }).format(new Date(`${date}T00:00:00.000Z`)), yesterday);
+  await expect(page.getByText(recentDate, { exact: true })).toHaveCount(1);
+  const oldestDate = await page.evaluate(() => new Intl.DateTimeFormat("en-PH", {
+    month: "long", day: "numeric", year: "numeric", timeZone: "UTC",
+  }).format(new Date("2010-01-01T00:00:00.000Z")));
+  await expect(page.getByText(oldestDate, { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Edit Posted 00", exact: true })).toBeVisible();
+});
+
+test("updating the shell drops cached fonts and keeps saved accounts writable offline", async ({
+  page,
+  context,
+  storageFault,
+}) => {
+  storageFault.previousWorker = true;
+  await setup(page);
+  await page.getByLabel("Opening balance (PHP)", { exact: true }).fill("1234.56");
+  await page.getByRole("button", { name: "Save my account", exact: true }).click();
+  await page.evaluate(async () => navigator.serviceWorker.ready);
+  const oldCache = await page.evaluate(async () => {
+    const keys = await caches.keys();
+    const cacheName = keys.find((key) => key === "kuwi-shell-before-font-removal");
+    if (!cacheName) return null;
+    const requests = await (await caches.open(cacheName)).keys();
+    return requests.map((request) => new URL(request.url).pathname);
+  });
+  expect(oldCache).not.toBeNull();
+  expect(oldCache).toContain("/fonts/Inter-variable.ttf");
+  expect(oldCache).toContain("/fonts/Figtree-variable.ttf");
+
+  storageFault.previousWorker = false;
+  const updateState = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration?.update();
+    const installing = registration?.installing;
+    if (installing) {
+      await new Promise((resolve) => {
+        if (installing.state === "installed" || installing.state === "redundant") return resolve();
+        installing.addEventListener("statechange", () => {
+          if (installing.state === "installed" || installing.state === "redundant") resolve();
+        });
+      });
+    }
+    return { installing: installing?.state, waiting: registration?.waiting?.state };
+  });
+  expect(updateState.installing ?? updateState.waiting).toBe("installed");
+  await page.close();
+  page = await context.newPage();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => {
+    const keys = await caches.keys();
+    return keys.some((key) => key === "kuwi-shell-before-font-removal");
+  })).toBe(false);
+  const updatedCache = await page.evaluate(async () => {
+    const key = (await caches.keys()).find((name) => name.startsWith("kuwi-shell-"));
+    return key ? (await (await caches.open(key)).keys()).map((request) => new URL(request.url).pathname) : [];
+  });
+  expect(updatedCache.some((path) => path.endsWith("Inter-variable.ttf") || path.endsWith("Figtree-variable.ttf"))).toBe(false);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await nav.getByRole("button", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,234.56");
+  await nav.getByRole("button", { name: "Add transaction", exact: true }).click();
+  await page.getByLabel("Expense amount", { exact: true }).fill("1");
+  await page.getByRole("button", { name: "Save expense", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Expense saved" })).toHaveText("Expense saved.");
+});
+
+test("Home exposes one level-one title and three level-two sections", async ({ page }) => {
+  await fundedSetup(page);
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Net worth", level: 2, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent activity", level: 2, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Spending details", level: 2, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 });

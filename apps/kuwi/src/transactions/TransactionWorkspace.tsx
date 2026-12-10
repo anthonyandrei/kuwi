@@ -20,6 +20,7 @@ import {
 import type { TransactionLedger, TransactionRecord } from "../storage/client";
 import { BackButton, FormHeader } from "../ui/ScreenControls";
 import { userFacingFailure } from "../ui/feedback";
+import { useDialogFocus } from "../ui/dialogFocus";
 
 const ink = "var(--kuwi-ink)";
 const sage = "var(--kuwi-accent-button)";
@@ -116,6 +117,7 @@ export function TransactionWorkspace({
   const [actualIncomeAmount, setActualIncomeAmount] = useState("");
   const [accountId, setAccountId] = useState(savedDraft?.accountId ?? ledger.account.id);
   const [quickPicker, setQuickPicker] = useState<"account" | "category" | "date" | null>(null);
+  useDialogFocus(Boolean(quickPicker), "quick-transaction-picker-dialog", () => setQuickPicker(null));
   const [noteExpanded, setNoteExpanded] = useState(Boolean(savedDraft?.note));
   const operationAttempt = useRef<{
     key: string;
@@ -828,11 +830,26 @@ export function TransactionWorkspace({
         {saveButton}
         <Modal transparent visible={Boolean(quickPicker)} animationType="slide" onRequestClose={() => setQuickPicker(null)}>
           <View style={styles.pickerOverlay}>
-            <View accessibilityViewIsModal accessibilityLabel={quickPickerLabel} style={styles.pickerSheet}>
+            <View
+              nativeID="quick-transaction-picker-dialog"
+              accessibilityRole="dialog"
+              accessibilityLabel={quickPickerLabel}
+              accessibilityViewIsModal
+              aria-modal={true}
+              tabIndex={-1}
+              style={styles.pickerSheet}
+            >
               <Text accessibilityRole="header" style={styles.pickerTitle}>{quickPickerLabel}</Text>
-              <ScrollView testID="quick-picker-options" style={styles.pickerOptions} contentContainerStyle={styles.pickerOptionsContent} keyboardShouldPersistTaps="handled">
+              <ScrollView
+                testID="quick-picker-options"
+                accessibilityRole="group"
+                accessibilityLabel={quickPicker === "account" ? "Choose wallet" : quickPicker === "category" ? "Choose category" : "Choose date"}
+                style={styles.pickerOptions}
+                contentContainerStyle={styles.pickerOptionsContent}
+                keyboardShouldPersistTaps="handled"
+              >
                 {quickPicker === "account" ? entryAccounts.map((candidate) => (
-                  <Pressable key={candidate.id} accessibilityRole="button" accessibilityState={{ selected: candidate.id === activeAccount.id }} onPress={() => {
+                  <Pressable key={candidate.id} accessibilityRole="button" accessibilityState={{ selected: candidate.id === activeAccount.id }} aria-pressed={candidate.id === activeAccount.id} onPress={() => {
                     setAccountId(candidate.id);
                     onAccountChange?.(candidate.id);
                     setQuickPicker(null);
@@ -842,7 +859,7 @@ export function TransactionWorkspace({
                   </Pressable>
                 )) : null}
                 {quickPicker === "category" ? categories.map((category) => (
-                  <Pressable key={category.id || "no-category"} accessibilityRole="button" accessibilityState={{ selected: category.id === categoryId }} onPress={() => {
+                  <Pressable key={category.id || "no-category"} accessibilityRole="button" accessibilityState={{ selected: category.id === categoryId }} aria-pressed={category.id === categoryId} onPress={() => {
                     setCategoryId(category.id);
                     setQuickPicker(null);
                   }} style={[styles.pickerOption, category.id === categoryId && styles.pickerOptionSelected]}>
@@ -851,18 +868,20 @@ export function TransactionWorkspace({
                 )) : null}
                 {quickPicker === "date" ? (
                   <View style={styles.pickerDate}>
-                    <Pressable accessibilityRole="button" onPress={() => { setDate(today); if (fieldError?.field === "date") setFieldError(null); setQuickPicker(null); }} style={styles.pickerOption}>
+                    <Pressable accessibilityRole="button" accessibilityState={{ selected: date === today }} aria-pressed={date === today} onPress={() => { setDate(today); if (fieldError?.field === "date") setFieldError(null); setQuickPicker(null); }} style={styles.pickerOption}>
                       <Text style={styles.categoryText}>Today</Text>
                     </Pressable>
                     {createElement("input", {
                       "aria-label": isIncome ? "Income date" : "Expense date",
+                      "aria-describedby": fieldError?.field === "date" ? "transaction-date-error" : undefined,
+                      "aria-invalid": fieldError?.field === "date" ? "true" : undefined,
                       type: "date",
                       value: date,
                       onChange: (event: { currentTarget: { value: string } }) => {
                         setDate(event.currentTarget.value);
                         if (fieldError?.field === "date") setFieldError(null);
                       },
-                      style: { boxSizing: "border-box", width: "100%", padding: 14, border: "1px solid var(--kuwi-border)", borderRadius: 12, fontSize: 17, color: ink, backgroundColor: "var(--kuwi-surface)" },
+                      style: { boxSizing: "border-box", width: "100%", padding: 14, border: "1px solid var(--kuwi-field-boundary)", borderRadius: 12, fontSize: 17, color: ink, backgroundColor: "var(--kuwi-surface)" },
                     })}
                   </View>
                 ) : null}
@@ -906,12 +925,12 @@ export function TransactionWorkspace({
       {editing && showEditDetails ? (
         <>
           <Text style={styles.label}>Account ({originalAccount.currency_code})</Text>
-          <View style={styles.categories}>
+          <View accessibilityRole="group" accessibilityLabel="Transaction wallets" style={styles.categories}>
             {editableAccounts.map((candidate) => (
               <Pressable
                 key={candidate.id}
                 accessibilityRole="button"
-                aria-selected={candidate.id === activeAccount.id}
+                aria-pressed={candidate.id === activeAccount.id}
                 accessibilityLabel={candidate.name}
                 accessibilityState={{ selected: candidate.id === activeAccount.id }}
                 onPress={() => setAccountId(candidate.id)}
@@ -928,12 +947,12 @@ export function TransactionWorkspace({
       {!editing ? amountField : null}
       {showEditDetails ? <>
       <Text style={styles.label}>{isIncome ? "Category (optional)" : "Category"}</Text>
-      <View style={styles.categories}>
+      <View accessibilityRole="group" accessibilityLabel="Transaction categories" style={styles.categories}>
         {categories.map((category) => (
           <Pressable
             key={category.id || "no-category"}
             accessibilityRole="button"
-            aria-selected={categoryId === category.id}
+            aria-pressed={categoryId === category.id}
             accessibilityLabel={category.label}
             accessibilityState={{ selected: categoryId === category.id }}
             onPress={() => setCategoryId(category.id)}
@@ -969,7 +988,7 @@ export function TransactionWorkspace({
           boxSizing: "border-box",
           width: "100%",
           padding: 16,
-          border: "1px solid var(--kuwi-border)",
+          border: "1px solid var(--kuwi-field-boundary)",
           borderRadius: 14,
           fontSize: 18,
           color: ink,

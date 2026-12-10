@@ -27,7 +27,11 @@ async function inventory(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) files.push(...(await inventory(path)));
-    else if (!path.endsWith(".map") && !path.endsWith("sw.js"))
+    else if (
+      !path.endsWith(".map") &&
+      !path.endsWith("sw.js") &&
+      !/(?:^|[/\\])fonts[/\\](?:Inter|Figtree)-variable\.ttf$/i.test(path)
+    )
       files.push(path);
   }
   return files;

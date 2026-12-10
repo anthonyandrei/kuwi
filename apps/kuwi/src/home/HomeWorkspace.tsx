@@ -100,6 +100,7 @@ type TimelineItem = {
   relatedAccountId?: string;
   editId?: string;
 };
+const activityPageSize = 50;
 
 /** Merge finance rows into the most recent twelve dated activity entries.
  * @param transactions - Posted and planned income or expense records.
@@ -218,7 +219,11 @@ export function HomeWorkspace({
   );
   const rangeText = shortDateRange(range.start, range.end);
   const dateGroups = new Map<string, TimelineItem[]>();
-  for (const item of recent) dateGroups.set(item.date, [...(dateGroups.get(item.date) ?? []), item]);
+  for (const item of recent) {
+    const group = dateGroups.get(item.date);
+    if (group) group.push(item);
+    else dateGroups.set(item.date, [item]);
+  }
   const anyActivity = dashboard.transactions.length > 0 || dashboard.transfers.length > 0;
 
   useEffect(() => {
@@ -235,7 +240,7 @@ export function HomeWorkspace({
     <View nativeID="home-workspace" style={styles.workspace}>
       <View nativeID="home-heading" style={styles.header}>
         <View style={styles.headerCopy}>
-          <Text accessibilityRole="header" nativeID="route-heading" style={styles.title}>Home</Text>
+          <Text accessibilityRole="header" aria-level={1} nativeID="route-heading" style={styles.title}>Home</Text>
           <Text style={styles.note}>Welcome back, {dashboard.preferred_name}.</Text>
         </View>
         <View style={styles.headerActions}>
@@ -255,7 +260,7 @@ export function HomeWorkspace({
       <View nativeID="home-net-worth" style={styles.netWorthCard}>
         <View style={styles.netWorthIntro}>
           <View style={styles.netWorthCopy}>
-            <Text accessibilityRole="header" style={styles.netWorthTitle}>Net worth</Text>
+          <Text accessibilityRole="header" aria-level={2} style={styles.netWorthTitle}>Net worth</Text>
             <Text style={styles.netWorthNote}>Across your accounts</Text>
           </View>
           <KoalaMascot testID="home-mascot" size={88} />
@@ -284,7 +289,7 @@ export function HomeWorkspace({
       <View nativeID="home-overview" style={styles.overview}>
       <View nativeID="home-recent" style={styles.section}>
         <View style={styles.sectionHeading}>
-          <Text accessibilityRole="header" style={styles.sectionTitle}>Recent activity</Text>
+          <Text accessibilityRole="header" aria-level={2} style={styles.sectionTitle}>Recent activity</Text>
           <Pressable accessibilityRole="button" onPress={onOpenAllActivity} style={styles.backAction}>
             <Text style={styles.smallActionText}>All activity</Text>
           </Pressable>
@@ -355,7 +360,7 @@ export function HomeWorkspace({
 
       <View nativeID="home-spending-details" style={styles.section}>
         <View style={styles.sectionHeading}>
-          <Text accessibilityRole="header" style={styles.sectionTitle}>Spending details</Text>
+          <Text accessibilityRole="header" aria-level={2} style={styles.sectionTitle}>Spending details</Text>
         </View>
         <Text style={styles.note}>For {rangeText}</Text>
         {availableCurrencies.length > 1 ? (
@@ -442,6 +447,7 @@ export function AllActivityWorkspace({
 }) {
   const [accountId, setAccountId] = useState("all");
   const [status, setStatus] = useState<"all" | "planned" | "posted">("all");
+  const [visibleCount, setVisibleCount] = useState(activityPageSize);
   const activity = useMemo(
     () => timelineItems(dashboard.transactions, dashboard.transfers, undefined, Number.POSITIVE_INFINITY)
       .filter((item) => accountId === "all" || item.accountId === accountId || item.relatedAccountId === accountId)
@@ -449,8 +455,13 @@ export function AllActivityWorkspace({
     [dashboard.transactions, dashboard.transfers, accountId, status],
   );
   const accountName = dashboard.accounts.find((account) => account.id === accountId)?.name;
+  const visibleActivity = activity.slice(0, visibleCount);
   const dateGroups = new Map<string, TimelineItem[]>();
-  for (const item of activity) dateGroups.set(item.date, [...(dateGroups.get(item.date) ?? []), item]);
+  for (const item of visibleActivity) {
+    const group = dateGroups.get(item.date);
+    if (group) group.push(item);
+    else dateGroups.set(item.date, [item]);
+  }
 
   return (
     <View style={styles.workspace}>
@@ -472,7 +483,7 @@ export function AllActivityWorkspace({
               accessibilityRole="button"
               accessibilityState={{ selected: accountId === account.id }}
               aria-pressed={accountId === account.id}
-              onPress={() => setAccountId(account.id)}
+              onPress={() => { setVisibleCount(activityPageSize); setAccountId(account.id); }}
               style={[styles.filterOption, accountId === account.id && styles.filterSelected]}
             >
               <Text style={[styles.filterText, accountId === account.id && styles.filterTextSelected]}>
@@ -496,7 +507,7 @@ export function AllActivityWorkspace({
               accessibilityRole="button"
               accessibilityState={{ selected: status === value }}
               aria-pressed={status === value}
-              onPress={() => setStatus(value)}
+              onPress={() => { setVisibleCount(activityPageSize); setStatus(value); }}
               style={[styles.filterOption, status === value && styles.filterSelected]}
             >
               <Text style={[styles.filterText, status === value && styles.filterTextSelected]}>{label}</Text>
@@ -563,6 +574,15 @@ export function AllActivityWorkspace({
           ))}
         </View>
       )}
+      {visibleCount < activity.length ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setVisibleCount((current) => Math.min(current + activityPageSize, activity.length))}
+          style={styles.backAction}
+        >
+          <Text style={styles.smallActionText}>Show older activity</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

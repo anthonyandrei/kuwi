@@ -32,6 +32,7 @@ import { KoalaMascot, KoalaPeek } from "../home/KoalaMascot";
 import { readWalletBalancesHidden, saveWalletBalancesHidden, WalletWorkspace } from "../wallet/WalletWorkspace";
 import { SettingsWorkspace } from "../settings/SettingsWorkspace";
 import { ActionConfirmation, BackButton, FormHeader, SuccessToast } from "../ui/ScreenControls";
+import { useDialogFocus } from "../ui/dialogFocus";
 import { userFacingFailure } from "../ui/feedback";
 const currencies = [
   ["PHP", "Philippine Peso"],
@@ -218,6 +219,7 @@ export default function Home() {
   const [restoreConfirming, setRestoreConfirming] = useState(false);
   const [accountFormInitial, setAccountFormInitial] = useState<AccountFormValues | null>(null);
   const editAccountRef = useRef<((account?: Account, navigate?: boolean) => void) | null>(null);
+  useDialogFocus(calculator, "opening-balance-dialog", () => setCalculator(false));
 
   /** Update the active workspace and its URL without mounting another database owner.
    * Browser changes use the History API; native routing receives the same parameters.
@@ -837,8 +839,16 @@ export default function Home() {
     }
     function submitFromKeyboard(event: KeyboardEvent) {
       if (event.repeat || event.key !== "Enter" || (!event.ctrlKey && !event.metaKey)) return;
+      const openDialog = Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"], [role="dialog"]'))
+        .some((dialog) => dialog.getClientRects().length > 0 && getComputedStyle(dialog).visibility !== "hidden");
+      if (openDialog) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       const save = document.getElementById("quick-entry-save");
-      if (!save || save.getAttribute("aria-disabled") === "true") return;
+      if (!save || save.getClientRects().length === 0 || save.getAttribute("aria-disabled") === "true" ||
+        (save instanceof HTMLButtonElement && save.disabled)) return;
       event.preventDefault();
       event.stopPropagation();
       save.click();
@@ -957,10 +967,18 @@ export default function Home() {
           onRequestClose={() => setCalculator(false)}
         >
           <View style={s.overlay}>
-            <View style={s.calculator}>
-              <Text style={s.title}>Opening balance</Text>
+            <View
+              nativeID="opening-balance-dialog"
+              accessibilityRole="dialog"
+              accessibilityLabel="Opening balance"
+              accessibilityViewIsModal
+              aria-modal={true}
+              tabIndex={-1}
+              style={s.calculator}
+            >
+              <Text accessibilityRole="header" style={s.title}>Opening balance</Text>
               <Text style={s.balance}>{amount}</Text>
-              <View style={s.keys}>
+              <ScrollView style={s.keyScroll} contentContainerStyle={s.keys} keyboardShouldPersistTaps="handled">
                 {[
                   "1",
                   "2",
@@ -1000,7 +1018,7 @@ export default function Home() {
                     <Text style={s.title}>{key}</Text>
                   </Pressable>
                 ))}
-              </View>
+              </ScrollView>
               {button("Done", () => setCalculator(false))}
             </View>
           </View>
@@ -1197,12 +1215,12 @@ export default function Home() {
                   </>
                 ) : null}
                 <Text style={s.label}>Currency</Text>
-                <View style={s.currencyOptions}>
+                <View accessibilityRole="group" accessibilityLabel="Currency" style={s.currencyOptions}>
                   {currencies.map(([code, label]) => (
                     <Pressable
                       key={code}
                       accessibilityRole="button"
-                      aria-selected={accountCurrency === code}
+                      aria-pressed={accountCurrency === code}
                       accessibilityLabel={`${code} ${label}`}
                       accessibilityState={{ selected: accountCurrency === code }}
                       disabled={accountForm.mode === "edit" && Boolean(accountForm.account.has_activity)}
@@ -1370,7 +1388,7 @@ export default function Home() {
             </Animated.View>
             {step === 0 ? (
               <>
-                <Text style={s.title}>Make yourself at home.</Text>
+                <Text accessibilityRole="header" aria-level={1} style={s.title}>Make yourself at home.</Text>
                 <Text style={s.copy}>
                   Start with your name and the money you have today.
                 </Text>
@@ -1381,7 +1399,7 @@ export default function Home() {
               </>
             ) : step === 1 ? (
               <>
-                <Text style={s.title}>What should Kuwi call you?</Text>
+                <Text accessibilityRole="header" aria-level={1} style={s.title}>What should Kuwi call you?</Text>
                 <Text style={s.label}>Preferred name</Text>
                 <TextInput
                   accessibilityLabel="Preferred name"
@@ -1400,7 +1418,7 @@ export default function Home() {
             ) : step === 4 ? (
               <>
                 <BackButton label="Back" onPress={() => intro > 0 ? setIntro(intro - 1) : setStep(1)} />
-                <Text style={s.title}>
+                <Text accessibilityRole="header" aria-level={1} style={s.title}>
                   {
                     [
                       "A little more clarity.",
@@ -1427,16 +1445,17 @@ export default function Home() {
             ) : step === 2 ? (
               <>
                 <BackButton label="Back to your name" onPress={() => setStep(1)} />
-                <Text style={s.title}>Your main currency</Text>
+                <Text accessibilityRole="header" aria-level={1} style={s.title}>Your main currency</Text>
                 <Text style={s.copy}>
                   {currencies.find((item) => item[0] === currency)?.[1]} (
                   {currency})
                 </Text>
+                <View accessibilityRole="group" accessibilityLabel="Main currency" style={s.currencyChoices}>
                 {currencies.map(([code, label]) => (
                   <Pressable
                     key={code}
                     accessibilityRole="button"
-                    aria-selected={currency === code}
+                    aria-pressed={currency === code}
                     accessibilityLabel={`${code} ${label}`}
                     accessibilityState={{ selected: currency === code }}
                     onPress={() => setCurrency(code)}
@@ -1454,12 +1473,13 @@ export default function Home() {
                     </Text>
                   </Pressable>
                 ))}
+                </View>
                 {button("Next", () => setStep(3))}
               </>
             ) : (
               <>
                 <BackButton label="Back to currency" onPress={() => setStep(2)} disabled={saving} />
-                <Text style={s.title}>Your first account</Text>
+                <Text accessibilityRole="header" aria-level={1} style={s.title}>Your first account</Text>
                 <Text style={s.label}>Account name</Text>
                 <TextInput
                   accessibilityLabel="Account name"
@@ -1489,7 +1509,7 @@ export default function Home() {
         )}
         </View>
       </ScrollView>
-      {saved && mainWorkspace && phase === "ready" && !accountForm && !transactionMode && !transferOpen && !dockedForm ? (
+      {saved && mainWorkspace && phase === "ready" && !["new-account", "edit-account"].includes(routeView) && !transactionMode && !transferOpen && !dockedForm ? (
         <View accessibilityRole="navigation" accessibilityLabel="Main navigation" style={[s.bottomNav, ["home", "activity"].includes(routeView) && s.bottomNavHome]}>
           {routeView === "accounts" || routeView === "account" ? <KoalaPeek pose="wallet-peek" testID="wallet-koala-peek" /> : null}
           {budgetsSelected ? <KoalaPeek pose="budget-peek" testID="budgets-koala-peek" /> : null}
@@ -1535,15 +1555,20 @@ const s = StyleSheet.create({
     backgroundColor: "color-mix(in srgb, var(--kuwi-ink) 40%, transparent)",
   },
   calculator: {
+    width: "100%",
+    maxHeight: "100%",
+    flexShrink: 1,
+    overflow: "hidden",
     backgroundColor: pageBackground,
-    padding: 24,
-    paddingBottom: "max(24px, env(safe-area-inset-bottom))",
+    padding: 16,
+    paddingBottom: "max(12px, env(safe-area-inset-bottom))",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    gap: 20,
+    gap: 8,
   },
+  keyScroll: { flexShrink: 1, minHeight: 0 },
   keys: { flexDirection: "row", flexWrap: "wrap" },
-  key: { width: "33.33%", padding: 16, alignItems: "center" },
+  key: { width: "33.33%", minHeight: 44, paddingHorizontal: 8, paddingVertical: 6, alignItems: "center", justifyContent: "center" },
   page: { flexGrow: 1, backgroundColor: pageBackground, paddingHorizontal: 24, paddingTop: "max(24px, env(safe-area-inset-top))", paddingBottom: 24, paddingLeft: "max(20px, env(safe-area-inset-left))", paddingRight: "max(20px, env(safe-area-inset-right))" },
   pageWithMainNavigation: { paddingBottom: 128 },
   shell: {
@@ -1632,6 +1657,7 @@ const s = StyleSheet.create({
   typeOption: { flex: 1, alignItems: "center", minHeight: 44, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: "var(--kuwi-input-border)", backgroundColor: "var(--kuwi-surface)" },
   typeSelected: { borderColor: accentButton, borderWidth: 2, backgroundColor: "var(--kuwi-selected)" },
   currencyOptions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  currencyChoices: { gap: 8 },
   currencyOption: { minWidth: 54, minHeight: 44, alignItems: "center", justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 11, borderWidth: 1, borderColor: "var(--kuwi-input-border)", backgroundColor: "var(--kuwi-surface)" },
   lockedInput: { opacity: 0.65, backgroundColor: "var(--kuwi-selected)" },
   balance: { fontSize: 36, fontWeight: "600", color: ink },

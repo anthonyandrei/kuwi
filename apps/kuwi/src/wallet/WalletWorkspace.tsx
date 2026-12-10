@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import type { Account } from "../storage/client";
+import { useDialogFocus } from "../ui/dialogFocus";
 import { AccountMark } from "./AccountMark";
 
 type WalletGroup = { id: string; name: string };
@@ -118,6 +119,7 @@ export function WalletWorkspace({
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [walletToolsOpen, setWalletToolsOpen] = useState(false);
   const [movingAccount, setMovingAccount] = useState<Account | null>(null);
+  useDialogFocus(Boolean(movingAccount), "move-account-dialog", () => setMovingAccount(null));
   const [preferenceError, setPreferenceError] = useState("");
 
   /** Save a new group layout; keep the in-memory change visible if storage rejects it.
@@ -311,7 +313,7 @@ export function WalletWorkspace({
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Move ${account.name} to a group`}
+                    accessibilityLabel={`Move to group for ${account.name}`}
                     onPress={() => setMovingAccount(account)}
                     style={styles.moveButton}
                   >
@@ -378,9 +380,17 @@ export function WalletWorkspace({
 
       <Modal transparent visible={Boolean(movingAccount)} animationType="slide" onRequestClose={() => setMovingAccount(null)}>
         <View style={styles.overlay}>
-          <View style={styles.sheet}>
-            <Text style={styles.groupTitle}>Move {movingAccount?.name}</Text>
-            <Text style={styles.note}>Choose where this account appears in Wallet.</Text>
+          <View
+            nativeID="move-account-dialog"
+            accessibilityRole="dialog"
+            accessibilityLabel="Move to group"
+            accessibilityViewIsModal
+            aria-modal={true}
+            tabIndex={-1}
+            style={styles.sheet}
+          >
+            <Text accessibilityRole="header" style={styles.groupTitle}>Move to group</Text>
+            <Text style={styles.note}>Choose where {movingAccount?.name} appears in Wallet.</Text>
             <ScrollView style={styles.groupChoices}>
               <Pressable accessibilityRole="button" onPress={() => moveTo()} style={styles.groupChoice}>
                 <Text style={styles.actionText}>{preferences.groups.length ? "Other accounts" : "Accounts"}</Text>
