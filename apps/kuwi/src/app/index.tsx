@@ -28,7 +28,7 @@ import { TransactionWorkspace, clearTransactionDrafts } from "../transactions/Tr
 import { TransferWorkspace, clearTransferDrafts } from "../transfers/TransferWorkspace";
 import { BudgetWorkspace, clearBudgetDrafts } from "../budgets/BudgetWorkspace";
 import { AllActivityWorkspace, HomeWorkspace } from "../home/HomeWorkspace";
-import { KoalaPeek } from "../home/KoalaMascot";
+import { KoalaMascot, KoalaPeek } from "../home/KoalaMascot";
 import { readWalletBalancesHidden, saveWalletBalancesHidden, WalletWorkspace } from "../wallet/WalletWorkspace";
 import { SettingsWorkspace } from "../settings/SettingsWorkspace";
 import { ActionConfirmation, BackButton, FormHeader, SuccessToast } from "../ui/ScreenControls";
@@ -1364,8 +1364,8 @@ export default function Home() {
               key={`${step}-${intro}`}
               entering={FadeIn.duration(300).reduceMotion(ReduceMotion.System)}
             >
-              <View accessibilityLabel="Kuwi" style={s.welcomeMark}>
-                <Text style={s.welcomeMarkText}>k</Text>
+              <View nativeID={step === 0 ? "welcome-mark" : undefined} style={s.welcomeMark}>
+                <KoalaMascot pose="welcome" size={118} />
               </View>
             </Animated.View>
             {step === 0 ? (
@@ -1449,8 +1449,8 @@ export default function Home() {
                     ]}
                   >
                     <Text style={s.label}>
-                      {code} {label}
-                      {currency === code ? "  ✓" : ""}
+                      <Text style={{ fontWeight: "700" }}>{code}</Text>{" "}
+                      <Text style={{ fontWeight: "400" }}>{label}</Text>
                     </Text>
                   </Pressable>
                 ))}
@@ -1560,8 +1560,23 @@ const s = StyleSheet.create({
   copy: { fontSize: 17, lineHeight: 26, color: ink },
   label: { fontSize: 16, fontWeight: "600", color: ink },
   note: { fontSize: 14, lineHeight: 22, color: "var(--kuwi-secondary-text)" },
-  welcomeMark: { width: 104, height: 104, alignItems: "center", justifyContent: "center", borderRadius: 32, backgroundColor: "var(--kuwi-summary)", marginBottom: 12 },
-  welcomeMarkText: { color: "var(--kuwi-accent-text)", fontFamily: "system-ui", fontSize: 64, lineHeight: 72, fontWeight: "800" },
+  welcomeMark: {
+    width: 104,
+    height: 104,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 52,
+    borderWidth: 2,
+    borderColor: "var(--kuwi-accent-on)",
+    backgroundColor: "var(--kuwi-accent-button)",
+    marginBottom: 12,
+    overflow: "visible",
+    shadowColor: "var(--kuwi-ink)",
+    shadowOffset: { width: 0, height: 7 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
   input: {
     padding: 18,
     borderWidth: 1,

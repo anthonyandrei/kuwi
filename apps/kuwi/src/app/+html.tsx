@@ -114,8 +114,17 @@ export default function Html({ children }: PropsWithChildren) {
             68% { transform: translateY(-2px); }
             100% { transform: translateY(0); }
           }
+          #welcome-mark {
+            transform-origin: 50% 50%;
+            animation: kuwi-welcome-focus 620ms cubic-bezier(.16, 1, .3, 1) both;
+          }
+          @keyframes kuwi-welcome-focus {
+            0% { transform: scale(.88); filter: blur(2px); }
+            72% { transform: scale(1.025); filter: blur(0); }
+            100% { transform: scale(1); filter: none; }
+          }
           @media (prefers-reduced-motion: reduce) {
-            #koala-wave-arm, #koala-wallet-peek, #koala-budget-peek { animation: none; }
+            #koala-wave-arm, #koala-wallet-peek, #koala-budget-peek, #welcome-mark { animation: none; }
           }
           #main-navigation-pill { backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
           @media (prefers-reduced-transparency: reduce) { #main-navigation-pill { background: var(--kuwi-surface); } }

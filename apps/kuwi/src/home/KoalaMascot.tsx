@@ -3,7 +3,7 @@ import { Animated, Easing, StyleSheet, View } from "react-native";
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Stop } from "react-native-svg";
 import { useReducedMotion } from "react-native-reanimated";
 
-type Pose = "greeting" | "wallet-peek" | "budget-peek";
+type Pose = "greeting" | "wallet-peek" | "budget-peek" | "welcome";
 
 /** Draw Kuwi's koala and give the home greeting one short wave. */
 export function KoalaMascot({
@@ -77,7 +77,7 @@ export function KoalaMascot({
       testID={testID}
       pointerEvents="none"
       accessibilityRole="image"
-      accessibilityLabel={pose === "greeting" ? "Kuwi koala greeting" : "Kuwi peeking over the navigation"}
+      accessibilityLabel={pose === "greeting" ? "Kuwi koala greeting" : pose === "welcome" ? "Kuwi koala mascot" : "Kuwi peeking over the navigation"}
       style={[styles.frame, { width: size, height: size * 158 / 162 }]}
     >
       <Animated.View
