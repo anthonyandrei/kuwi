@@ -1995,6 +1995,25 @@ test("Ctrl+Enter leaves an open transaction picker intact and saves after it clo
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱975.00");
 });
 
+test("quick-entry date picker describes an existing validation error", async ({ page }) => {
+  await fundedSetup(page);
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await nav.getByRole("button", { name: "Add transaction", exact: true }).click();
+  await page.getByLabel("Expense amount", { exact: true }).fill("5");
+  const defaults = page.getByTestId("quick-entry-defaults");
+  await defaults.getByRole("button", { name: /^Date,/ }).click();
+  const date = page.getByLabel("Expense date", { exact: true });
+  await date.fill("");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("button", { name: "Save expense", exact: true }).click();
+  await expect(page.getByText("Choose a valid expense date.", { exact: true })).toBeVisible();
+
+  await defaults.getByRole("button", { name: /^Date,/ }).click();
+  await expect(date).toHaveAttribute("aria-invalid", "true");
+  await expect(date).toHaveAttribute("aria-describedby", "transaction-date-error");
+  await expect(page.locator("#transaction-date-error")).toHaveText("Choose a valid expense date.");
+});
+
 test("account forms follow Back and Forward without hiding Wallet navigation or saving drafts", async ({ page }) => {
   await fundedSetup(page);
   const nav = page.getByRole("navigation", { name: "Main navigation" });
@@ -2166,6 +2185,13 @@ test("Activity mounts a first page and reaches the oldest filtered entry", async
   const tomorrow = await localDateOffset(page, 1);
   const state = await runWorkerCommand(page, "state");
   const accountId = state.accounts[0].id;
+  const otherAccount = await runWorkerCommand(page, "account.create", {
+    operationId: "audit-other-wallet",
+    name: "Other wallet",
+    type: "debit",
+    currency: "PHP",
+    balanceMinor: 10000,
+  });
   const posted = Array.from({ length: 60 }, (_, index) => ({
     command: "createExpense",
     args: {
@@ -2190,21 +2216,41 @@ test("Activity mounts a first page and reaches the oldest filtered entry", async
       note: `Planned ${index}`,
     },
   }));
-  await runWorkerCommands(page, [...posted, ...planned]);
+  await runWorkerCommands(page, [
+    ...posted,
+    ...planned,
+    {
+      command: "createExpense",
+      args: {
+        operationId: "audit-other-wallet-posted",
+        accountId: otherAccount.id,
+        categoryId: "food",
+        amountMinor: 100,
+        date: yesterday,
+        planned: false,
+        note: "Other wallet recent",
+      },
+    },
+  ]);
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await nav.getByRole("button", { name: "Activity", exact: true }).click();
   const activityRows = page.locator('[id^="activity-"]');
-  await expect(page.getByText("70 entries", { exact: true })).toBeVisible();
+  await expect(page.getByText("71 entries", { exact: true })).toBeVisible();
   await expect.poll(() => activityRows.count()).toBeLessThanOrEqual(50);
   await expect(page.getByRole("button", { name: "Show older activity", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Posted", exact: true }).click();
-  await expect(page.getByText("60 entries", { exact: true })).toBeVisible();
+  await page.getByRole("group", { name: "Filter by account" }).getByRole("button", { name: "Cash", exact: true }).click();
+  await expect(page.getByText("60 entries · Cash", { exact: true })).toBeVisible();
   await expect.poll(() => activityRows.count()).toBe(50);
+  await expect(page.getByText("Other wallet recent", { exact: true })).toHaveCount(0);
+  await expect(activityRows.first()).toHaveAttribute("aria-label", /Posted expense, Posted 59/);
   await page.getByRole("button", { name: "Show older activity", exact: true }).click();
   await expect(page.getByRole("button", { name: /Posted expense, Posted 00/ })).toBeVisible();
   await expect(activityRows).toHaveCount(60);
+  await expect(activityRows.first()).toHaveAttribute("aria-label", /Posted expense, Posted 59/);
+  await expect(activityRows.last()).toHaveAttribute("aria-label", /Posted expense, Posted 00/);
   const recentDate = await page.evaluate((date) => new Intl.DateTimeFormat("en-PH", {
     month: "long", day: "numeric", year: "numeric", timeZone: "UTC",
   }).format(new Date(`${date}T00:00:00.000Z`)), yesterday);

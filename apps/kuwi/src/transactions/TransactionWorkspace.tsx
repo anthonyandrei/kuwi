@@ -768,7 +768,7 @@ export function TransactionWorkspace({
             </Pressable>
           ))}
         </View>
-        {fieldError?.field === "date" ? <Text accessibilityRole="alert" style={styles.error}>{fieldError.message}</Text> : null}
+        {fieldError?.field === "date" ? <Text nativeID="transaction-date-error" accessibilityRole="alert" style={styles.error}>{fieldError.message}</Text> : null}
         <View style={styles.entryModes}>
           <Pressable
             accessibilityRole="button"
