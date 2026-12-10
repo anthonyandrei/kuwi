@@ -1977,7 +1977,7 @@ test("Ctrl+Enter leaves an open transaction picker intact and saves after it clo
       await expect(dialog.getByRole("button", { name: "Today", exact: true })).toHaveAttribute("aria-pressed", "true");
     const firstOption = dialog.getByRole("button").first();
     await firstOption.focus();
-    await page.keyboard.press("Control+Enter");
+    await page.keyboard.press(dialogName === "Choose wallet" ? "Meta+Enter" : "Control+Enter");
     await expect(dialog).toBeVisible();
     await expect(page.getByRole("status")).toHaveCount(0);
     await expect(page.getByLabel("Expense amount", { exact: true })).toHaveValue("25");
