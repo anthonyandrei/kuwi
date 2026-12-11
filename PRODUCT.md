@@ -125,8 +125,13 @@ has and owes. Show separate totals for mixed currencies. See [Net worth](GLOSSAR
   confirmations. Closing an edited form asks whether to keep editing or
   discard changes. An untouched form closes immediately.
 - Remove buttons that duplicate a visible navbar destination and subtext that
-  repeats what the screen already says. Use familiar icons with accessible
-  names and label actions such as **Save expense** and **Replace local data**.
+  repeats what the screen already says.
+- Use icon-only buttons with accessible names for familiar actions such as
+  Back, Close, Add, and Edit. Use an icon and a visible label when the action
+  needs context, as with **Save expense**, **Transfer between accounts**, and
+  **Export backup**. Use text alone when an icon adds no meaning, as with
+  **Cancel** and **Skip introduction**. Keep visible labels on the main
+  navigation destinations.
 - In quick expense entry, put the amount first. Put the selected account,
   category, and date directly below as editable rows, keep the note optional,
   and keep **Save expense** reachable while entering an amount.
