@@ -1,3 +1,4 @@
+import { ActionIcon, ActionLabel } from "../ui/ScreenControls";
 import { createElement, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -299,7 +300,7 @@ export function HomeWorkspace({
         <View style={styles.sectionHeading}>
           <Text accessibilityRole="header" aria-level={2} style={styles.sectionTitle}>Recent activity</Text>
           <Pressable accessibilityRole="button" onPress={onOpenAllActivity} style={styles.backAction}>
-            <Text style={styles.smallActionText}>All activity</Text>
+            <ActionLabel icon="history"><Text style={styles.smallActionText}>All activity</Text></ActionLabel>
           </Pressable>
         </View>
         {!anyPostedActivity ? (
@@ -308,7 +309,7 @@ export function HomeWorkspace({
             <Text style={styles.note}>{dashboard.accounts.length ? "Posted entries will appear here. Future entries are listed under Upcoming." : "Add an account in Wallet to start tracking activity."}</Text>
             {!dashboard.accounts.length ? (
               <Pressable accessibilityRole="button" onPress={onOpenWallet} style={styles.primaryButton}>
-                <Text style={styles.primaryButtonText}>Add an account</Text>
+                <ActionLabel icon="add" color="var(--kuwi-accent-on)"><Text style={styles.primaryButtonText}>Add an account</Text></ActionLabel>
               </Pressable>
             ) : null}
           </View>
@@ -464,7 +465,7 @@ export function HomeWorkspace({
               onPress={dashboard.accounts.length ? onAddTransaction : onOpenWallet}
               style={styles.primaryButton}
             >
-              <Text style={styles.primaryButtonText}>{dashboard.accounts.length ? "Add expense" : "Add a wallet"}</Text>
+              <ActionLabel icon="add" color="var(--kuwi-accent-on)"><Text style={styles.primaryButtonText}>{dashboard.accounts.length ? "Add expense" : "Add a wallet"}</Text></ActionLabel>
             </Pressable>
           </View>
         )}
@@ -615,11 +616,11 @@ export function AllActivityWorkspace({
                   {editId ? (
                     item.planned ? (
                       <Pressable accessibilityRole="button" accessibilityLabel={`Log ${item.title}`} onPress={() => onLog(item.accountId, editId)} style={styles.editAction}>
-                        <Text style={styles.smallActionText}>Log</Text>
+                        <ActionLabel icon="check"><Text style={styles.smallActionText}>Log</Text></ActionLabel>
                       </Pressable>
                     ) : (
                       <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${item.title}`} onPress={() => onEdit(item.accountId, editId)} style={styles.editAction}>
-                        <Text style={styles.smallActionText}>Edit</Text>
+                        <ActionIcon name="edit" />
                       </Pressable>
                     )
                   ) : null}
@@ -636,7 +637,7 @@ export function AllActivityWorkspace({
           onPress={() => setVisibleCount((current) => Math.min(current + activityPageSize, activity.length))}
           style={styles.backAction}
         >
-          <Text style={styles.smallActionText}>Show older activity</Text>
+          <ActionLabel icon="down"><Text style={styles.smallActionText}>Show older activity</Text></ActionLabel>
         </Pressable>
       ) : null}
     </View>

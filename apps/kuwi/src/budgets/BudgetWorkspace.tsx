@@ -1,7 +1,7 @@
 import { createElement, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { database, type BudgetRecord, type BudgetState, type SaveBudgetInput, type SaveBudgetResult } from "../storage/client";
-import { FormHeader } from "../ui/ScreenControls";
+import { ActionIcon, ActionLabel, type ActionIconName, FormHeader } from "../ui/ScreenControls";
 import { userFacingFailure } from "../ui/feedback";
 
 const ink = "var(--kuwi-ink)";
@@ -396,7 +396,7 @@ export function BudgetWorkspace({
    * @param disabled - Whether the control is temporarily unavailable.
    * @returns Pressable button view.
    */
-  const button = (label: string, onPress: () => void, disabled = false, secondary = false, accessibilityLabel = label, nativeID?: string) => (
+  const button = (label: string, onPress: () => void, disabled = false, secondary = false, accessibilityLabel = label, nativeID?: string, icon?: ActionIconName, iconOnly = false) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
@@ -406,7 +406,11 @@ export function BudgetWorkspace({
       onPress={onPress}
       style={[secondary ? styles.secondaryButton : styles.button, disabled && styles.disabled]}
     >
-      <Text style={secondary ? styles.secondaryButtonText : styles.buttonText}>{label}</Text>
+      {iconOnly && icon ? <ActionIcon name={icon} /> : icon ? (
+        <ActionLabel icon={icon} color={secondary ? undefined : "var(--kuwi-accent-on)"}>
+          <Text style={secondary ? styles.secondaryButtonText : styles.buttonText}>{label}</Text>
+        </ActionLabel>
+      ) : <Text style={secondary ? styles.secondaryButtonText : styles.buttonText}>{label}</Text>}
     </Pressable>
   );
   const categoryChoices = state.categories.filter((category) =>
@@ -428,7 +432,7 @@ export function BudgetWorkspace({
         <>
           <View style={styles.headingRow}>
             <Text accessibilityRole="header" nativeID="route-heading" style={styles.heading}>Budgets</Text>
-            {state.budgets.length ? button("Create budget", createBudget) : null}
+            {state.budgets.length ? button("Create budget", createBudget, false, false, undefined, undefined, "add") : null}
           </View>
           <Text style={styles.note}>Category limits apply across all accounts.</Text>
           <Text style={styles.note}>Budget currency: {state.preferredCurrency ?? "unavailable"}</Text>
@@ -450,7 +454,7 @@ export function BudgetWorkspace({
         <View style={styles.emptyState}>
           <Text style={styles.subheading}>No budgets yet</Text>
           <Text style={styles.note}>Set a limit for an expense category, or add your own category as you create a budget.</Text>
-          {button("Create budget", createBudget)}
+          {button("Create budget", createBudget, false, false, undefined, undefined, "add")}
         </View>
       ) : null}
       {form ? (
@@ -629,16 +633,16 @@ export function BudgetWorkspace({
             </Pressable>
           ) : null}
           {error && error !== "Choose a valid bi-weekly start and end date." && !error.startsWith("Enter a valid amount") && !error.startsWith("Enter a valid percentage") ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-          {button(saving ? "Saving…" : "Save budget", () => void saveBudget(), saving, false, undefined, "quick-entry-save")}
+          {button(saving ? "Saving…" : "Save budget", () => void saveBudget(), saving, false, undefined, "quick-entry-save", "check")}
           {budgetCategoryIds.has(form.categoryId) ? confirmingClear ? (
             <View style={styles.clearConfirmation}>
               <Text style={styles.note}>Remove this category limit?</Text>
               <View style={styles.clearActions}>
-                {button(saving ? "Removing…" : "Confirm remove budget", () => void saveBudget(true), saving)}
+                {button(saving ? "Removing…" : "Confirm remove budget", () => void saveBudget(true), saving, false, undefined, undefined, "delete")}
                 {button("Cancel", () => setConfirmingClear(false), saving, true)}
               </View>
             </View>
-          ) : button("Remove budget", () => { setError(""); setConfirmingClear(true); }, saving, true) : null}
+          ) : button("Remove budget", () => { setError(""); setConfirmingClear(true); }, saving, true, undefined, undefined, "delete") : null}
         </View>
       ) : (
         <View nativeID="budget-cards" style={styles.categories}>
@@ -674,7 +678,7 @@ export function BudgetWorkspace({
                   </Text>
                 </>
               ) : null}
-              {button("Edit budget", () => editBudget(budget.category_id), false, true, `Edit ${budget.category_label} budget`)}
+              {button("Edit budget", () => editBudget(budget.category_id), false, true, `Edit ${budget.category_label} budget`, undefined, "edit", true)}
             </View>
           ))}
         </View>
@@ -701,7 +705,7 @@ export function BudgetWorkspace({
               onChangeText={setCycleDay}
               style={styles.cycleInput}
             />
-            {button(savingCycleDay ? "Saving…" : "Save monthly cycle", () => void saveCycleDay(), savingCycleDay)}
+            {button(savingCycleDay ? "Saving…" : "Save monthly cycle", () => void saveCycleDay(), savingCycleDay, false, undefined, undefined, "check")}
           </View>
         ) : null}
       </View> : null}

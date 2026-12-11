@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { getLocalDate } from "../transactions/entry";
 import type { Account, CreateTransferResult } from "../storage/client";
-import { FormHeader } from "../ui/ScreenControls";
+import { ActionLabel, FormHeader } from "../ui/ScreenControls";
 import { userFacingFailure } from "../ui/feedback";
 import { saveTransfer } from "./commands";
 import {
@@ -422,7 +422,7 @@ export function TransferWorkspace({
         onPress={() => void submitTransfer()}
         style={[styles.saveButton, (saving || !selectedDestination) && styles.disabled]}
       >
-        <Text style={styles.saveText}>{saving ? "Saving…" : "Save transfer"}</Text>
+        <ActionLabel icon="check" color="var(--kuwi-accent-on)"><Text style={styles.saveText}>{saving ? "Saving…" : "Save transfer"}</Text></ActionLabel>
         {!saving ? <Text nativeID="entry-keyboard-shortcut" style={styles.saveShortcut}>Ctrl or ⌘ + Enter</Text> : null}
       </Pressable>
     </View>

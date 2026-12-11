@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { createElement, useEffect, useRef, useState } from "react";
 import {
   Modal,
@@ -19,7 +20,7 @@ import {
   validateIncomeDate,
 } from "./entry";
 import type { Account, TransactionLedger, TransactionRecord, TransferRecord } from "../storage/client";
-import { BackButton, FormHeader } from "../ui/ScreenControls";
+import { ActionIcon, ActionLabel, BackButton, FormHeader } from "../ui/ScreenControls";
 import { userFacingFailure } from "../ui/feedback";
 import { useDialogFocus } from "../ui/dialogFocus";
 
@@ -641,7 +642,7 @@ export function TransactionWorkspace({
                         onPress={() => editTransaction(transaction)}
                         style={styles.actionButton}
                       >
-                        <Text style={styles.actionText}>Edit</Text>
+                        <ActionIcon name="edit" />
                       </Pressable>
                       {transaction.planned ? (
                         <Pressable
@@ -658,7 +659,7 @@ export function TransactionWorkspace({
                           }}
                           style={styles.actionButton}
                         >
-                          <Text style={styles.actionText}>Log</Text>
+                          <ActionLabel icon="check"><Text style={styles.actionText}>Log</Text></ActionLabel>
                         </Pressable>
                       ) : null}
                       <Pressable
@@ -667,7 +668,7 @@ export function TransactionWorkspace({
                         onPress={() => { setConfirmingDelete(transaction); setError(""); }}
                         style={styles.actionButton}
                       >
-                        <Text style={styles.deleteText}>Delete</Text>
+                        <ActionIcon name="delete" color="var(--kuwi-error-fg)" />
                       </Pressable>
                     </View>
                   )}
@@ -715,7 +716,7 @@ export function TransactionWorkspace({
                     onPress={() => { setConfirmingTransferRemoval(item.transfer); setError(""); }}
                     style={styles.actionButton}
                   >
-                    <Text style={styles.deleteText}>Remove transfer</Text>
+                    <ActionLabel icon="delete" color="var(--kuwi-error-fg)"><Text style={styles.deleteText}>Remove transfer</Text></ActionLabel>
                   </Pressable>
                 </View>
               </View>
@@ -731,7 +732,7 @@ export function TransactionWorkspace({
               onPress={() => onCorrectTransfer?.(removedTransfer.from_account_id)}
               style={styles.saveButton}
             >
-              <Text style={styles.saveText}>Record corrected transfer</Text>
+              <ActionLabel icon="transfer" color="var(--kuwi-accent-on)"><Text style={styles.saveText}>Record corrected transfer</Text></ActionLabel>
             </Pressable>
           </View>
         ) : null}
@@ -897,7 +898,7 @@ export function TransactionWorkspace({
       onPress={() => void submitTransaction()}
       style={[styles.saveButton, saving && styles.disabled]}
     >
-      <Text style={styles.saveText}>{saveLabel}</Text>
+      <ActionLabel icon="check" color="var(--kuwi-accent-on)"><Text style={styles.saveText}>{saveLabel}</Text></ActionLabel>
       {(quickEntry || editing) && !saving ? <Text nativeID="entry-keyboard-shortcut" style={styles.saveShortcut}>Ctrl or ⌘ + Enter</Text> : null}
     </Pressable>
   );
@@ -958,7 +959,7 @@ export function TransactionWorkspace({
             accessibilityState={{ selected: !isIncome }}
             aria-pressed={!isIncome}
             onPress={() => {
-              if (isIncome) return;
+              if (!isIncome) return;
               setQuickMode("expense");
               setCategoryIdState(modeCategoryIds.expense);
               setError("");
@@ -967,7 +968,7 @@ export function TransactionWorkspace({
             }}
             style={[styles.entryMode, !isIncome && styles.entryModeSelected]}
           >
-            <Text style={[styles.entryModeText, !isIncome && styles.entryModeTextSelected]}>Money out</Text>
+            <ActionLabel icon="expense"><Text style={[styles.entryModeText, !isIncome && styles.entryModeTextSelected]}>Money out</Text></ActionLabel>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -983,11 +984,11 @@ export function TransactionWorkspace({
             }}
             style={[styles.entryMode, isIncome && styles.entryModeSelected]}
           >
-            <Text style={[styles.entryModeText, isIncome && styles.entryModeTextSelected]}>Money in</Text>
+            <ActionLabel icon="income"><Text style={[styles.entryModeText, isIncome && styles.entryModeTextSelected]}>Money in</Text></ActionLabel>
           </Pressable>
           {onOpenTransfer ? (
             <Pressable accessibilityRole="button" onPress={() => onOpenTransfer(accountId)} style={styles.entryMode}>
-              <Text style={styles.entryModeText}>Transfer</Text>
+              <ActionLabel icon="transfer"><Text style={styles.entryModeText}>Transfer</Text></ActionLabel>
             </Pressable>
           ) : null}
         </View>
@@ -1005,10 +1006,11 @@ export function TransactionWorkspace({
           </>
         ) : (
           <Pressable accessibilityRole="button" onPress={() => setNoteExpanded(true)} style={styles.addNote}>
-            <Text style={styles.backText}>Add note (optional)</Text>
+            <ActionLabel icon="add"><Text style={styles.backText}>Add note (optional)</Text></ActionLabel>
           </Pressable>
         )}
-        {saveButton}
+        {/* Keep Save outside the scroll container so it can follow the visual viewport. */}
+        {typeof document === "undefined" ? saveButton : createPortal(saveButton, document.body)}
         <Modal transparent visible={Boolean(quickPicker)} animationType="slide" onRequestClose={() => setQuickPicker(null)}>
           <View style={styles.pickerOverlay}>
             <View
@@ -1240,9 +1242,9 @@ const styles = StyleSheet.create({
   editContext: { gap: 4, borderRadius: 14, backgroundColor: "var(--kuwi-selected)", padding: 12 },
   saveShortcut: { fontSize: 11, color: "var(--kuwi-accent-on)" },
   entryModes: { flexDirection: "row", gap: 10 },
-  entryMode: { flex: 1, alignItems: "center", minHeight: 48, justifyContent: "center", borderWidth: 1, borderColor: "var(--kuwi-input-border)", borderRadius: 14, backgroundColor: "var(--kuwi-surface)" },
+  entryMode: { flex: 1, alignItems: "center", minHeight: 48, justifyContent: "center", paddingHorizontal: 2, borderWidth: 1, borderColor: "var(--kuwi-input-border)", borderRadius: 14, backgroundColor: "var(--kuwi-surface)" },
   entryModeSelected: { borderWidth: 2, borderColor: sage, backgroundColor: "var(--kuwi-selected)" },
-  entryModeText: { color: ink, fontSize: 16, fontWeight: "600" },
+  entryModeText: { flexShrink: 1, textAlign: "center", color: ink, fontSize: 14, fontWeight: "600" },
   entryModeTextSelected: { fontWeight: "800" },
   back: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
   backText: { color: accentText, fontSize: 15, fontWeight: "700" },

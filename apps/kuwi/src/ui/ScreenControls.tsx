@@ -1,9 +1,47 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useDialogFocus } from "./dialogFocus";
 
 const ink = "var(--kuwi-ink)";
+
+const actionPaths = {
+  add: "M12 5v14M5 12h14",
+  next: "M5 12h14m-6-6 6 6-6 6",
+  down: "M6 9l6 6 6-6",
+  check: "m5 12 4 4L19 6",
+  edit: "m4 16-1 5 5-1L20 8l-4-4L4 16Zm10-10 4 4",
+  delete: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5",
+  transfer: "M3 8h17m-4-4 4 4-4 4m5 4H4m4-4-4 4 4 4",
+  income: "M17 7 7 17m0-8v8h8",
+  expense: "M7 17 17 7m-8 0h8v8",
+  history: "M3 12a9 9 0 1 1 3 7M3 6v6h6m3-5v5l3 2",
+  download: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
+  upload: "M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4",
+  folder: "M3 6h7l2 3h9v10H3Z",
+  keypad: "M5 4h14v16H5Zm4 4h6m-6 4h.01m6 0h.01m-6 4h.01m6 0h.01",
+} as const;
+
+export type ActionIconName = keyof typeof actionPaths;
+
+/** Draw an icon whose accessible name comes from its containing button. */
+export function ActionIcon({ name, color = ink }: { name: ActionIconName; color?: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" accessible={false} aria-hidden>
+      <Path d={actionPaths[name]} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** Place an action icon beside its visible label. */
+export function ActionLabel({ icon, color, children }: { icon: ActionIconName; color?: string; children: ReactNode }) {
+  return (
+    <View style={styles.actionLabel}>
+      <ActionIcon name={icon} color={color} />
+      {children}
+    </View>
+  );
+}
 
 function CloseIcon() {
   return (
@@ -128,6 +166,7 @@ export function SuccessToast({ message }: { message: string | null }) {
 }
 
 const styles = StyleSheet.create({
+  actionLabel: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   title: { flex: 1, color: ink, fontSize: 26, lineHeight: 32, fontWeight: "800" },
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: "var(--kuwi-selected)" },

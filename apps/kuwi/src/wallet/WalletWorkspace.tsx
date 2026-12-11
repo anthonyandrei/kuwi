@@ -1,3 +1,4 @@
+import { ActionIcon, ActionLabel } from "../ui/ScreenControls";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -213,14 +214,14 @@ export function WalletWorkspace({
         >
           <BalanceVisibilityIcon hidden={hidden} />
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={onAddAccount} style={styles.addWalletButton}>
-          <Text style={styles.addWalletButtonText}>Add wallet</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Add wallet" onPress={onAddAccount} style={styles.addWalletButton}>
+          <ActionIcon name="add" color="var(--kuwi-accent-on)" />
         </Pressable>
       </View>
 
       {transferSource ? (
         <Pressable accessibilityRole="button" style={styles.transferAction} onPress={() => onTransfer(transferSource, true)}>
-          <Text style={styles.actionText}>Transfer between accounts</Text>
+          <ActionLabel icon="transfer"><Text style={styles.actionText}>Transfer between accounts</Text></ActionLabel>
         </Pressable>
       ) : null}
 
@@ -309,7 +310,7 @@ export function WalletWorkspace({
                     onPress={() => onEditAccount(account)}
                     style={styles.moveButton}
                   >
-                    <Text style={styles.actionText}>Edit account</Text>
+                    <ActionIcon name="edit" />
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -317,7 +318,7 @@ export function WalletWorkspace({
                     onPress={() => setMovingAccount(account)}
                     style={styles.moveButton}
                   >
-                    <Text style={styles.actionText}>Move to group</Text>
+                    <ActionLabel icon="folder"><Text style={styles.actionText}>Move to group</Text></ActionLabel>
                   </Pressable>
                 </View>
               </View>
@@ -362,7 +363,7 @@ export function WalletWorkspace({
                 />
                 <View style={styles.inlineActions}>
                   <Pressable accessibilityRole="button" onPress={addGroup} style={styles.primaryButton}>
-                    <Text style={styles.primaryButtonText}>Create group</Text>
+                    <ActionLabel icon="add" color="var(--kuwi-accent-on)"><Text style={styles.primaryButtonText}>Create group</Text></ActionLabel>
                   </Pressable>
                   <Pressable accessibilityRole="button" onPress={() => { setCreatingGroup(false); setGroupName(""); }} style={styles.secondaryButton}>
                     <Text style={styles.actionText}>Cancel</Text>
@@ -371,7 +372,7 @@ export function WalletWorkspace({
               </View>
             ) : (
               <Pressable accessibilityRole="button" onPress={() => setCreatingGroup(true)} style={styles.toolAction}>
-                <Text style={styles.actionText}>Create a group</Text>
+                <ActionLabel icon="add"><Text style={styles.actionText}>Create a group</Text></ActionLabel>
               </Pressable>
             )}
           </View>
@@ -443,7 +444,6 @@ const styles = StyleSheet.create({
   actionText: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "600" },
   visibilityButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: "var(--kuwi-selected)" },
   addWalletButton: { minHeight: 44, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, backgroundColor: sage },
-  addWalletButtonText: { color: "var(--kuwi-accent-on)", fontSize: 14, lineHeight: 20, fontWeight: "700" },
   emptyGroup: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 20, paddingVertical: 8 },
   emptyState: { padding: 20, gap: 8, borderRadius: 18, backgroundColor: "var(--kuwi-selected)" },
   createGroup: { gap: 12, padding: 16, borderRadius: 18, backgroundColor: "var(--kuwi-selected)" },

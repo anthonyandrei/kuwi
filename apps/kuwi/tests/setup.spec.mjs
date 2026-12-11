@@ -1707,6 +1707,10 @@ test("Wallet quick entry records money out and eligible money in for the selecte
   expect(amountBox.y + amountBox.height).toBeLessThan(844);
   expect(saveBox.y).toBeGreaterThan(650);
   expect(saveBox.y + saveBox.height).toBeLessThan(844);
+  await page.setViewportSize({ width: 320, height: 360 });
+  await expect(saveExpense).toBeInViewport({ ratio: 1 });
+  await saveExpense.click({ trial: true });
+  await page.setViewportSize({ width: 390, height: 844 });
   const defaults = page.getByTestId("quick-entry-defaults");
   await expect(defaults).toContainText("Cash · PHP");
   await expect(defaults).toContainText("Today");
@@ -1740,6 +1744,10 @@ test("Wallet quick entry records money out and eligible money in for the selecte
   await page.getByRole("button", { name: /Reserve · PHP/ }).click();
   await moneyIn.click();
   await expect(moneyIn).toHaveAttribute("aria-pressed", "true");
+  await moneyOut.click();
+  await expect(moneyOut).toHaveAttribute("aria-pressed", "true");
+  await expect(saveExpense).toBeInViewport({ ratio: 1 });
+  await moneyIn.click();
   await expect(page.getByText("Amount (PHP)", { exact: true })).toBeVisible();
   await page.getByLabel("Income amount", { exact: true }).fill("40.00");
   await page.getByRole("button", { name: "Add note (optional)", exact: true }).click();

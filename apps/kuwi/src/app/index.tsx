@@ -31,7 +31,7 @@ import { AllActivityWorkspace, HomeWorkspace } from "../home/HomeWorkspace";
 import { KoalaMascot, KoalaPeek } from "../home/KoalaMascot";
 import { readWalletBalancesHidden, saveWalletBalancesHidden, WalletWorkspace } from "../wallet/WalletWorkspace";
 import { SettingsWorkspace } from "../settings/SettingsWorkspace";
-import { ActionConfirmation, BackButton, FormHeader, SuccessToast } from "../ui/ScreenControls";
+import { ActionLabel, type ActionIconName, ActionConfirmation, BackButton, FormHeader, SuccessToast } from "../ui/ScreenControls";
 import { useDialogFocus } from "../ui/dialogFocus";
 import { userFacingFailure } from "../ui/feedback";
 const currencies = [
@@ -790,6 +790,7 @@ export default function Home() {
     onPress: () => void,
     disabled = false,
     appearance: "primary" | "secondary" = "primary",
+    icon?: ActionIconName,
   ) => (
     <Pressable
       accessibilityRole="button"
@@ -797,7 +798,11 @@ export default function Home() {
       onPress={onPress}
       style={[appearance === "primary" ? s.button : s.secondaryButton, disabled && s.disabled]}
     >
-      <Text style={appearance === "primary" ? s.buttonText : s.secondaryButtonText}>{label}</Text>
+      {icon ? (
+        <ActionLabel icon={icon} color={appearance === "primary" ? "var(--kuwi-accent-on)" : ink}>
+          <Text style={appearance === "primary" ? s.buttonText : s.secondaryButtonText}>{label}</Text>
+        </ActionLabel>
+      ) : <Text style={appearance === "primary" ? s.buttonText : s.secondaryButtonText}>{label}</Text>}
     </Pressable>
   );
   const mainWorkspace = ["home", "activity", "accounts", "account", "budgets"].includes(routeView);
@@ -1045,7 +1050,7 @@ export default function Home() {
                   </Pressable>
                 ))}
               </ScrollView>
-              {button("Done", () => setCalculator(false))}
+              {button("Done", () => setCalculator(false), false, "primary", "check")}
             </View>
           </View>
         </Modal>
@@ -1191,8 +1196,8 @@ export default function Home() {
                   </Text>
                 ))}
                 <Text style={s.warning}>Replacing local data will replace the accounts, activity, transfers, and budgets saved in this browser.</Text>
-                {button(saving ? "Exporting…" : "Export current backup", () => void exportBackup(), saving, "secondary")}
-                {button("Replace local data", () => setRestoreConfirming(true), saving)}
+                {button(saving ? "Exporting…" : "Export current backup", () => void exportBackup(), saving, "secondary", "download")}
+                {button("Replace local data", () => setRestoreConfirming(true), saving, "primary", "upload")}
                 <ActionConfirmation
                   visible={restoreConfirming}
                   title="Replace local data?"
@@ -1215,8 +1220,8 @@ export default function Home() {
                 <Text style={s.note}>1. Export a backup from this container.</Text>
                 <Text style={s.note}>2. Open Kuwi in the other container.</Text>
                 <Text style={s.note}>3. Restore the backup there and compare its record counts before replacing local data.</Text>
-                {button(saving ? "Exporting…" : "Export backup", () => void exportBackup(), saving)}
-                {button(saving ? "Checking…" : "Restore backup", chooseBackupFile, saving, "secondary")}
+                {button(saving ? "Exporting…" : "Export backup", () => void exportBackup(), saving, "primary", "download")}
+                {button(saving ? "Checking…" : "Restore backup", chooseBackupFile, saving, "secondary", "upload")}
               </View>
             ) : routeView === "settings" ? (
               <SettingsWorkspace
@@ -1355,6 +1360,8 @@ export default function Home() {
                   saving ? "Saving…" : accountForm.mode === "create" ? "Save account" : "Save changes",
                   () => void saveAccount(),
                   saving,
+                  "primary",
+                  "check",
                 )}
               </View>
             ) : dockedForm ? (
@@ -1405,15 +1412,15 @@ export default function Home() {
                     Credit limit {balancesHidden ? "••••••" : formatMoney(selectedAccount.credit_limit_minor, selectedAccount.currency_code)}
                   </Text>
                 ) : null}
-                {button("Add expense", () => void openTransactionWorkspace("expense"))}
+                {button("Add expense", () => void openTransactionWorkspace("expense"), false, "primary", "expense")}
                 {selectedAccount.type !== "assets"
-                  ? button("Add income", () => void openTransactionWorkspace("income"), false, "secondary")
+                  ? button("Add income", () => void openTransactionWorkspace("income"), false, "secondary", "income")
                   : null}
                 {selectedAccount.type !== "assets"
-                  ? button("Transfer between accounts", () => openTransfer(selectedAccount), false, "secondary")
+                  ? button("Transfer between accounts", () => openTransfer(selectedAccount), false, "secondary", "transfer")
                   : null}
-                {button("Transaction history", () => void openTransactionWorkspace("history"), false, "secondary")}
-                {button("Edit account details", () => editAccount(selectedAccount), false, "secondary")}
+                {button("Transaction history", () => void openTransactionWorkspace("history"), false, "secondary", "history")}
+                {button("Edit account details", () => editAccount(selectedAccount), false, "secondary", "edit")}
               </View>
             ) : (
               <>
@@ -1454,7 +1461,7 @@ export default function Home() {
                 <Text style={s.copy}>
                   Start with your name and the money you have today.
                 </Text>
-                {button("Continue offline", () => setStep(1))}
+                {button("Continue offline", () => setStep(1), false, "primary", "next")}
                 <Text style={s.note}>
                   Safari and the Home Screen app keep separate data. Use Settings → Data &amp; recovery to move a backup between them.
                 </Text>
@@ -1475,7 +1482,7 @@ export default function Home() {
                     if (name.trim()) setStep(4);
                   }}
                 />
-                {button("Next", () => setStep(4), !name.trim())}
+                {button("Next", () => setStep(4), !name.trim(), "primary", "next")}
               </>
             ) : step === 4 ? (
               <>
@@ -1501,7 +1508,7 @@ export default function Home() {
                 {button("Next", () => {
                   if (intro < 2) setIntro(intro + 1);
                   else setStep(2);
-                })}
+                }, false, "primary", "next")}
                 {button("Skip introduction", () => setStep(2))}
               </>
             ) : step === 2 ? (
@@ -1536,7 +1543,7 @@ export default function Home() {
                   </Pressable>
                 ))}
                 </View>
-                {button("Next", () => setStep(3))}
+                {button("Next", () => setStep(3), false, "primary", "next")}
               </>
             ) : (
               <>
@@ -1558,12 +1565,14 @@ export default function Home() {
                   keyboardType="decimal-pad"
                   style={s.input}
                 />
-                {button("Use number pad", () => setCalculator(true))}
+                {button("Use number pad", () => setCalculator(true), false, "primary", "keypad")}
                 <Text style={s.note}>Leave the name blank to use Cash.</Text>
                 {button(
                   saving ? "Saving…" : "Save my account",
                   () => void finish(),
                   saving,
+                  "primary",
+                  "check",
                 )}
               </>
             )}
