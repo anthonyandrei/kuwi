@@ -31,7 +31,7 @@ import { AllActivityWorkspace, HomeWorkspace } from "../home/HomeWorkspace";
 import { KoalaMascot, KoalaPeek } from "../home/KoalaMascot";
 import { readWalletBalancesHidden, saveWalletBalancesHidden, WalletWorkspace } from "../wallet/WalletWorkspace";
 import { SettingsWorkspace } from "../settings/SettingsWorkspace";
-import { ActionLabel, type ActionIconName, ActionConfirmation, BackButton, FormHeader, SuccessToast } from "../ui/ScreenControls";
+import { ActionIcon, ActionLabel, type ActionIconName, ActionConfirmation, BackButton, FormHeader, SuccessToast } from "../ui/ScreenControls";
 import { useDialogFocus } from "../ui/dialogFocus";
 import { useRadioGroupKeyboardNavigation } from "../ui/radioGroupKeyboard";
 import { userFacingFailure } from "../ui/feedback";
@@ -793,14 +793,16 @@ export default function Home() {
     disabled = false,
     appearance: "primary" | "secondary" = "primary",
     icon?: ActionIconName,
+    iconOnly = false,
   ) => (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={iconOnly ? label : undefined}
       disabled={disabled}
       onPress={onPress}
-      style={[appearance === "primary" ? s.button : s.secondaryButton, disabled && s.disabled]}
+      style={[appearance === "primary" ? s.button : s.secondaryButton, iconOnly && s.iconOnlyButton, disabled && s.disabled]}
     >
-      {icon ? (
+      {iconOnly && icon ? <ActionIcon name={icon} color={appearance === "primary" ? "var(--kuwi-accent-on)" : ink} /> : icon ? (
         <ActionLabel icon={icon} color={appearance === "primary" ? "var(--kuwi-accent-on)" : ink}>
           <Text style={appearance === "primary" ? s.buttonText : s.secondaryButtonText}>{label}</Text>
         </ActionLabel>
@@ -1053,7 +1055,7 @@ export default function Home() {
                   </Pressable>
                 ))}
               </ScrollView>
-              {button("Done", () => setCalculator(false), false, "primary", "check")}
+              {button("Done", () => setCalculator(false), false, "primary", "check", true)}
             </View>
           </View>
         </Modal>
@@ -1072,7 +1074,7 @@ export default function Home() {
               setError("");
               setOpenDiagnostic("");
               void load();
-            })}
+            }, false, "primary", "refresh", true)}
           </View>
         ) : saved ? (
           <View style={s.content}>
@@ -1424,7 +1426,7 @@ export default function Home() {
                   ? button("Transfer between accounts", () => openTransfer(selectedAccount), false, "secondary", "transfer")
                   : null}
                 {button("Transaction history", () => void openTransactionWorkspace("history"), false, "secondary", "history")}
-                {button("Edit account details", () => editAccount(selectedAccount), false, "secondary", "edit")}
+                {button("Edit account details", () => editAccount(selectedAccount), false, "secondary", "edit", true)}
               </View>
             ) : (
               <>
@@ -1692,6 +1694,7 @@ const s = StyleSheet.create({
     backgroundColor: accentButton,
     alignItems: "center",
   },
+  iconOnlyButton: { width: 44, height: 44, justifyContent: "center", padding: 0 },
   buttonText: { color: "var(--kuwi-accent-on)", fontSize: 17, fontWeight: "600" },
   secondaryButton: { padding: 14, borderRadius: 14, borderWidth: 1, borderColor: accentButton, backgroundColor: "var(--kuwi-surface)", alignItems: "center" },
   secondaryButtonText: { color: ink, fontSize: 16, fontWeight: "600" },

@@ -1038,7 +1038,7 @@ export function TransactionWorkspace({
           </>
         ) : (
           <Pressable accessibilityRole="button" onPress={() => setNoteExpanded(true)} style={styles.addNote}>
-            <ActionLabel icon="add"><Text style={styles.backText}>Add note (optional)</Text></ActionLabel>
+            <Text style={styles.backText}>Add note (optional)</Text>
           </Pressable>
         )}
         {/* Keep Save outside the scroll container so it can follow the visual viewport. */}

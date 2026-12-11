@@ -308,8 +308,8 @@ export function HomeWorkspace({
             <Text style={styles.emptyTitle}>No posted activity yet</Text>
             <Text style={styles.note}>{dashboard.accounts.length ? "Posted entries will appear here. Future entries are listed under Upcoming." : "Add an account in Wallet to start tracking activity."}</Text>
             {!dashboard.accounts.length ? (
-              <Pressable accessibilityRole="button" onPress={onOpenWallet} style={styles.primaryButton}>
-                <ActionLabel icon="add" color="var(--kuwi-accent-on)"><Text style={styles.primaryButtonText}>Add an account</Text></ActionLabel>
+              <Pressable accessibilityRole="button" accessibilityLabel="Add an account" onPress={onOpenWallet} style={[styles.primaryButton, styles.iconOnlyButton]}>
+                <ActionIcon name="add" color="var(--kuwi-accent-on)" />
               </Pressable>
             ) : null}
           </View>
@@ -462,10 +462,13 @@ export function HomeWorkspace({
             </View>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={dashboard.accounts.length ? "Add expense" : "Add a wallet"}
               onPress={dashboard.accounts.length ? onAddTransaction : onOpenWallet}
-              style={styles.primaryButton}
+              style={[styles.primaryButton, !dashboard.accounts.length && styles.iconOnlyButton]}
             >
-              <ActionLabel icon="add" color="var(--kuwi-accent-on)"><Text style={styles.primaryButtonText}>{dashboard.accounts.length ? "Add expense" : "Add a wallet"}</Text></ActionLabel>
+              {dashboard.accounts.length ? (
+                <ActionLabel icon="expense" color="var(--kuwi-accent-on)"><Text style={styles.primaryButtonText}>Add expense</Text></ActionLabel>
+              ) : <ActionIcon name="add" color="var(--kuwi-accent-on)" />}
             </Pressable>
           </View>
         )}
@@ -731,6 +734,7 @@ const styles = StyleSheet.create({
   plannedLabel: { alignSelf: "flex-start", color: "var(--kuwi-warning-fg)", fontSize: 12, lineHeight: 17, fontWeight: "700", paddingVertical: 3, paddingHorizontal: 8, borderRadius: 999, backgroundColor: "var(--kuwi-warning-bg)" },
   postedLabel: { alignSelf: "flex-start", color: "var(--kuwi-secondary-text)", fontSize: 12, lineHeight: 17, fontWeight: "600" },
   primaryButton: { alignSelf: "flex-start", alignItems: "center", paddingVertical: 12, paddingHorizontal: 18, borderRadius: 999, backgroundColor: "var(--kuwi-accent-button)" },
+  iconOnlyButton: { width: 44, height: 44, justifyContent: "center", paddingVertical: 0, paddingHorizontal: 0 },
   headerAction: { alignItems: "center", paddingVertical: 12, paddingHorizontal: 18, borderRadius: 999, backgroundColor: "var(--kuwi-accent-button)" },
   primaryButtonText: { color: "var(--kuwi-accent-on)", fontSize: 15, lineHeight: 21, fontWeight: "700" },
 });

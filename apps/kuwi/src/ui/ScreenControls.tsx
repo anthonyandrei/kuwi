@@ -16,6 +16,7 @@ const actionPaths = {
   income: "M17 7 7 17m0-8v8h8",
   expense: "M7 17 17 7m-8 0h8v8",
   history: "M3 12a9 9 0 1 1 3 7M3 6v6h6m3-5v5l3 2",
+  refresh: "M20 11a8 8 0 0 0-14.9-4M5 3v4h4M4 13a8 8 0 0 0 14.9 4M19 21v-4h-4",
   download: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
   upload: "M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4",
   folder: "M3 6h7l2 3h9v10H3Z",

@@ -362,8 +362,8 @@ export function WalletWorkspace({
                   style={styles.input}
                 />
                 <View style={styles.inlineActions}>
-                  <Pressable accessibilityRole="button" onPress={addGroup} style={styles.primaryButton}>
-                    <ActionLabel icon="add" color="var(--kuwi-accent-on)"><Text style={styles.primaryButtonText}>Create group</Text></ActionLabel>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Create group" onPress={addGroup} style={[styles.primaryButton, styles.iconOnlyButton]}>
+                    <ActionIcon name="add" color="var(--kuwi-accent-on)" />
                   </Pressable>
                   <Pressable accessibilityRole="button" onPress={() => { setCreatingGroup(false); setGroupName(""); }} style={styles.secondaryButton}>
                     <Text style={styles.actionText}>Cancel</Text>
@@ -371,8 +371,8 @@ export function WalletWorkspace({
                 </View>
               </View>
             ) : (
-              <Pressable accessibilityRole="button" onPress={() => setCreatingGroup(true)} style={styles.toolAction}>
-                <ActionLabel icon="add"><Text style={styles.actionText}>Create a group</Text></ActionLabel>
+              <Pressable accessibilityRole="button" accessibilityLabel="Create a group" onPress={() => setCreatingGroup(true)} style={[styles.toolAction, styles.iconOnlyButton]}>
+                <ActionIcon name="add" />
               </Pressable>
             )}
           </View>
@@ -443,13 +443,14 @@ const styles = StyleSheet.create({
   cardActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   actionText: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "600" },
   visibilityButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: "var(--kuwi-selected)" },
-  addWalletButton: { minHeight: 44, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 14, borderRadius: 12, backgroundColor: sage },
+  addWalletButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: sage },
   emptyGroup: { color: "var(--kuwi-secondary-text)", fontSize: 14, lineHeight: 20, paddingVertical: 8 },
   emptyState: { padding: 20, gap: 8, borderRadius: 18, backgroundColor: "var(--kuwi-selected)" },
   createGroup: { gap: 12, padding: 16, borderRadius: 18, backgroundColor: "var(--kuwi-selected)" },
   walletTools: { gap: 10, paddingTop: 4 },
   walletToolsContent: { gap: 12, paddingTop: 4 },
   toolAction: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "var(--kuwi-selected)" },
+  iconOnlyButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", padding: 0 },
   input: { padding: 13, borderWidth: 1, borderColor: "var(--kuwi-input-border)", borderRadius: 12, fontSize: 16, color: ink, backgroundColor: "var(--kuwi-surface)" },
   inlineActions: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   primaryButton: { alignItems: "center", padding: 15, borderRadius: 14, backgroundColor: sage },

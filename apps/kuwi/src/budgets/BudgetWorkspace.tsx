@@ -405,9 +405,9 @@ export function BudgetWorkspace({
       disabled={disabled}
       nativeID={nativeID}
       onPress={onPress}
-      style={[secondary ? styles.secondaryButton : styles.button, disabled && styles.disabled]}
+      style={[secondary ? styles.secondaryButton : styles.button, iconOnly && styles.iconOnlyButton, disabled && styles.disabled]}
     >
-      {iconOnly && icon ? <ActionIcon name={icon} /> : icon ? (
+      {iconOnly && icon ? <ActionIcon name={icon} color={secondary ? undefined : "var(--kuwi-accent-on)"} /> : icon ? (
         <ActionLabel icon={icon} color={secondary ? undefined : "var(--kuwi-accent-on)"}>
           <Text style={secondary ? styles.secondaryButtonText : styles.buttonText}>{label}</Text>
         </ActionLabel>
@@ -433,7 +433,7 @@ export function BudgetWorkspace({
         <>
           <View style={styles.headingRow}>
             <Text accessibilityRole="header" nativeID="route-heading" style={styles.heading}>Budgets</Text>
-            {state.budgets.length ? button("Create budget", createBudget, false, false, undefined, undefined, "add") : null}
+            {state.budgets.length ? button("Create budget", createBudget, false, false, undefined, undefined, "add", true) : null}
           </View>
           <Text style={styles.note}>Category limits apply across all accounts.</Text>
           <Text style={styles.note}>Budget currency: {state.preferredCurrency ?? "unavailable"}</Text>
@@ -455,7 +455,7 @@ export function BudgetWorkspace({
         <View style={styles.emptyState}>
           <Text style={styles.subheading}>No budgets yet</Text>
           <Text style={styles.note}>Set a limit for an expense category, or add your own category as you create a budget.</Text>
-          {button("Create budget", createBudget, false, false, undefined, undefined, "add")}
+          {button("Create budget", createBudget, false, false, undefined, undefined, "add", true)}
         </View>
       ) : null}
       {form ? (
@@ -641,11 +641,11 @@ export function BudgetWorkspace({
             <View style={styles.clearConfirmation}>
               <Text style={styles.note}>Remove this category limit?</Text>
               <View style={styles.clearActions}>
-                {button(saving ? "Removing…" : "Confirm remove budget", () => void saveBudget(true), saving, false, undefined, undefined, "delete")}
+                {button(saving ? "Removing…" : "Confirm remove budget", () => void saveBudget(true), saving)}
                 {button("Cancel", () => setConfirmingClear(false), saving, true)}
               </View>
             </View>
-          ) : button("Remove budget", () => { setError(""); setConfirmingClear(true); }, saving, true, undefined, undefined, "delete") : null}
+          ) : button("Remove budget", () => { setError(""); setConfirmingClear(true); }, saving, true, undefined, undefined, "delete", true) : null}
         </View>
       ) : (
         <View nativeID="budget-cards" style={styles.categories}>
@@ -761,6 +761,7 @@ const styles = StyleSheet.create({
   checkMark: { width: 22, height: 22, borderWidth: 2, borderColor: sage, borderRadius: 5, backgroundColor: "var(--kuwi-surface)", alignItems: "center", justifyContent: "center" },
   checkText: { color: ink, fontSize: 16, lineHeight: 18, fontWeight: "800" },
   button: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 13, borderRadius: 10, backgroundColor: sage },
+  iconOnlyButton: { width: 44, height: 44, alignItems: "center", padding: 0 },
   buttonText: { color: "var(--kuwi-accent-on)", fontSize: 14, fontWeight: "600" },
   secondaryButton: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 13, borderRadius: 10, borderWidth: 1, borderColor: sage, backgroundColor: "var(--kuwi-surface)" },
   secondaryButtonText: { color: ink, fontSize: 14, fontWeight: "600" },
