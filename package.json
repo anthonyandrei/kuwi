@@ -6,10 +6,10 @@
     "storage:dev": "node prototypes/storage-pwa/server.mjs",
     "storage:build": "node prototypes/storage-pwa/build.mjs",
     "storage:test": "playwright test --config prototypes/storage-pwa/playwright.config.mjs",
-    "lint": "pnpm --filter @kuwi/app lint",
-    "typecheck": "pnpm --filter @kuwi/app typecheck",
-    "build": "pnpm --filter @kuwi/app build",
-    "test": "playwright test --config apps/kuwi/playwright.config.mjs",
+    "lint": "pnpm --filter @kuwi/app lint && pnpm --filter @kuwi/online lint",
+    "typecheck": "pnpm --filter @kuwi/app typecheck && pnpm --filter @kuwi/online typecheck",
+    "build": "pnpm --filter @kuwi/app build && pnpm --filter @kuwi/online build",
+    "test": "playwright test --config apps/kuwi/playwright.config.mjs && pnpm --filter @kuwi/online test && pnpm --filter @kuwi/online test:e2e",
     "check": "pnpm lint && pnpm typecheck && pnpm build && pnpm test"
   },
   "devDependencies": {

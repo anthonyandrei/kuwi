@@ -13,9 +13,9 @@ may follow. Broader audiences and shared-account roles are not yet defined.
 
 ## Product purpose
 
-Kuwi is an installable personal finance PWA for daily tracking and quick entry.
-Success requires reliable saves,
-offline reopening, and a usable experience on the physical iPhone.
+Kuwi has a local finance app and an online replacement for cross-device access.
+Success requires reliable saves in both apps, offline reopening in the local
+app, and a usable browser experience on phones and computers.
 
 This record applies across the repository. The detailed accepted scope and
 implementation status live in [docs/product-scope.md](docs/product-scope.md);
@@ -26,20 +26,21 @@ or architecture.
 
 ## Positioning
 
-The product is built for Anthony's use first, with core tracking available
-offline and without an online account.
+The product is built for Anthony's use first. The local app works offline and
+without an online account. The online app requires sign-in and a connection.
 No broader market differentiation or commercial offer has been established.
 
 ## Operating context
 
-- Prioritize iPhone Safari and installation on the Home Screen. Native Apple
-  widgets, Watch apps, and other OS integrations are outside this delivery;
-  no future native app is committed.
+- The existing local app supports iPhone Safari and Home Screen installation.
+  The online replacement supports regular browser use; Home Screen
+  installation is optional. Native Apple widgets, Watch apps, and other OS
+  integrations are outside this delivery.
 - Start with fresh data. Anthony has no existing Tarsi records to migrate.
   Onboarding collects a preferred name, main currency, first account, and
   opening balance.
-- Daily local use requires no sign-in. Require an account only when enabling
-  cloud features.
+- The local app works without sign-in. The online app requires Clerk sign-in
+  and a working internet connection.
 - Safari and the installed Home Screen app have separate local stores. Treat
   this distinction as part of setup and data continuity.
 - Begin with a ₱0/month operating budget. Evaluate paid AI separately before
@@ -47,21 +48,27 @@ No broader market differentiation or commercial offer has been established.
 
 ## Capabilities and constraints
 
-The first usable stage covers onboarding, accounts, expenses, income,
-transfers, budgets, and backup/restore.
+The local app covers onboarding, accounts, expenses, income, transfers,
+budgets, and backup/restore. The online replacement is being delivered in
+stages, starting with sign-in, account setup, account creation, and expenses.
 
 The app in `apps/kuwi` implements local onboarding, accounts, expenses,
 ordinary income, offline cross-currency transfers, category budgets, and
 backup/restore. Home and Wallet show balances grouped by currency, and the
 browser UI uses the local ledger commands. These workflows use local SQLite
 storage. Browser validation runs in Chromium and disk-backed WebKit. Physical
-iPhone acceptance for finance workflows remains pending. Clerk and Convex are
-not provisioned.
+iPhone acceptance for finance workflows remains pending.
 
-Use the accepted Expo, React Native Web, Expo Router, and Reanimated client.
-Keep durable local data in SQLite/WASM with OPFS SAHPool. Convex is the selected
-cloud data service, and Clerk is the selected cloud authentication service.
-The disposable storage probe in `prototypes/storage-pwa` is separate from the
+The app in `apps/kuwi-online` implements Clerk sign-in, fresh profile and
+account setup, Debit/Assets/Credit accounts, expense entry, and live Convex
+balance queries. It derives ownership from the Clerk identity and stores
+financial data in Convex. Clerk and Convex projects still need configuration;
+cross-device browser acceptance remains unverified.
+
+Keep the existing local app on Expo, React Native Web, Expo Router, and
+Reanimated, with durable data in SQLite/WASM and OPFS SAHPool. Build the online
+replacement with Next.js, Tailwind CSS, shadcn/ui, Clerk, and Convex. The
+disposable storage probe in `prototypes/storage-pwa` is separate from the
 product.
 
 Preserve strict third normal form for logical source data and ACID transactions
@@ -165,7 +172,7 @@ has and owes. Show separate totals for mixed currencies. See [Net worth](GLOSSAR
 
 ## Product principles
 
-- Keep everyday tracking usable offline and independent of cloud sign-in.
+- Keep the local app usable offline and independent of cloud sign-in.
 - Make successful saves trustworthy and failures visible.
 - Design around Kuwi's own workflows and identity.
 - Deliver usable stages and distinguish implemented features from planned work.

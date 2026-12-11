@@ -1,0 +1,335 @@
+import { v } from "convex/values";
+import { mutation, query } from "./_generated/server";
+import { assertLedgerOwner, requireLedgerOwner } from "./authorization";
+import { deriveAccountBalance, deriveNetWorth, isValidDateOnly } from "./ledgerMath";
+
+const currencies = ["PHP", "USD", "EUR", "GBP", "JPY", "TWD"] as const;
+const accountTypes = ["debit", "assets", "credit"] as const;
+
+const expenseCategorySeed = [
+  ["food", "Food"],
+  ["transport", "Transport"],
+  ["phone", "Phone"],
+  ["bills", "Bills"],
+  ["shopping", "Shopping"],
+  ["entertainment", "Fun"],
+  ["health", "Health"],
+  ["fees", "Fees"],
+  ["other", "Other"],
+] as const;
+
+function assertAmount(value: number, allowZero: boolean, fieldName: string): void {
+  if (!Number.isSafeInteger(value) || (allowZero ? value < 0 : value <= 0)) {
+    throw new Error(`${fieldName} must be a valid amount.`);
+  }
+}
+
+function requireTrimmed(value: string, fieldName: string, maxLength: number): string {
+  const normalized = value.trim();
+  if (!normalized || normalized.length > maxLength) {
+    throw new Error(`Enter a ${fieldName} using 1 to ${maxLength} characters.`);
+  }
+  return normalized;
+}
+
+export const getLedger = query({
+  args: {},
+  handler: async (ctx) => {
+    const ownerId = await requireLedgerOwner(ctx.auth);
+    const profile = await ctx.db
+      .query("profiles")
+      .withIndex("by_clerk_id", (range) => range.eq("clerkId", ownerId))
+      .unique();
+    if (!profile) return null;
+
+    const accountRows = await ctx.db
+      .query("accounts")
+      .withIndex("by_owner", (range) => range.eq("ownerId", ownerId))
+      .collect();
+    const categoryRows = await ctx.db
+      .query("expenseCategories")
+      .withIndex("by_owner_order", (range) => range.eq("ownerId", ownerId))
+      .collect();
+
+    const accountDetails = await Promise.all(accountRows.map(async (account) => {
+      assertLedgerOwner(account.ownerId, ownerId);
+      const [adjustments, expenses, recentExpenses] = await Promise.all([
+        ctx.db.query("accountAdjustments")
+          .withIndex("by_account", (range) => range.eq("accountId", account._id))
+          .collect(),
+        ctx.db.query("expenses")
+          .withIndex("by_account_date", (range) => range.eq("accountId", account._id))
+          .collect(),
+        ctx.db.query("expenses")
+          .withIndex("by_account_date", (range) => range.eq("accountId", account._id))
+          .order("desc")
+          .take(100),
+      ]);
+      return {
+        account,
+        openingBalanceMinor: adjustments.reduce((total, adjustment) => total + adjustment.amountMinor, 0),
+        expenses,
+        recentExpenses,
+      };
+    }));
+
+    const categoriesById = new Map(categoryRows.map((category) => [category._id, category]));
+    const accounts = accountDetails.map(({ account, openingBalanceMinor, expenses }) => {
+      const balances = expenses.map((expense) => ({
+        accountId: String(expense.accountId),
+        amountMinor: expense.amountMinor,
+        planned: expense.planned,
+      }));
+      const balanceAccount = {
+        id: String(account._id),
+        type: account.accountType,
+        currencyCode: account.currencyCode,
+        openingBalanceMinor,
+      };
+      return {
+        id: account._id,
+        name: account.name,
+        accountType: account.accountType,
+        currencyCode: account.currencyCode,
+        creditLimitMinor: account.creditLimitMinor ?? null,
+        openingBalanceMinor,
+        balanceMinor: deriveAccountBalance(balanceAccount, balances),
+        createdAt: account.createdAt,
+      };
+    });
+
+    const expenses = accountDetails.flatMap(({ account, recentExpenses: rows }) => rows.map((expense) => {
+      assertLedgerOwner(account.ownerId, ownerId);
+      const category = categoriesById.get(expense.categoryId);
+      if (!category) throw new Error("An expense category could not be found.");
+      assertLedgerOwner(category.ownerId, ownerId);
+      return {
+        id: expense._id,
+        accountId: account._id,
+        accountName: account.name,
+        categoryId: category._id,
+        categoryLabel: category.label,
+        amountMinor: expense.amountMinor,
+        date: expense.date,
+        note: expense.note ?? "",
+        createdAt: expense.createdAt,
+      };
+    })).sort((left, right) => right.date.localeCompare(left.date) || right.createdAt - left.createdAt).slice(0, 100);
+
+    const balanceAccounts = accountDetails.map(({ account, openingBalanceMinor }) => ({
+      id: String(account._id),
+      type: account.accountType,
+      currencyCode: account.currencyCode,
+      openingBalanceMinor,
+    }));
+    const balanceExpenses = accountDetails.flatMap(({ account, expenses }) => expenses.map((expense) => ({
+      accountId: String(account._id),
+      amountMinor: expense.amountMinor,
+      planned: expense.planned,
+    })));
+
+    return {
+      profile: {
+        preferredName: profile.preferredName,
+        preferredCurrency: profile.preferredCurrency,
+      },
+      accounts,
+      netWorthByCurrency: deriveNetWorth(balanceAccounts, balanceExpenses),
+      expenseCategories: categoryRows.map((category) => ({
+        id: category._id,
+        slug: category.slug,
+        label: category.label,
+      })),
+      expenses,
+    };
+  },
+});
+
+export const completeSetup = mutation({
+  args: {
+    preferredName: v.string(),
+    preferredCurrency: v.union(...currencies.map((currency) => v.literal(currency))),
+    accountName: v.string(),
+    accountType: v.union(...accountTypes.map((type) => v.literal(type))),
+    currencyCode: v.union(...currencies.map((currency) => v.literal(currency))),
+    openingBalanceMinor: v.number(),
+    creditLimitMinor: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const ownerId = await requireLedgerOwner(ctx.auth);
+    const existing = await ctx.db
+      .query("profiles")
+      .withIndex("by_clerk_id", (range) => range.eq("clerkId", ownerId))
+      .unique();
+    if (existing) return { created: false };
+
+    const preferredName = requireTrimmed(args.preferredName, "preferred name", 80);
+    const accountName = requireTrimmed(args.accountName, "account name", 80);
+    assertAmount(args.openingBalanceMinor, true, "Opening balance");
+    if (args.accountType === "credit") {
+      assertAmount(args.creditLimitMinor ?? 0, true, "Credit limit");
+    }
+
+    const now = Date.now();
+    await ctx.db.insert("profiles", {
+      clerkId: ownerId,
+      preferredName,
+      preferredCurrency: args.preferredCurrency,
+      createdAt: now,
+    });
+    const accountId = await ctx.db.insert("accounts", {
+      ownerId,
+      name: accountName,
+      accountType: args.accountType,
+      currencyCode: args.currencyCode,
+      ...(args.accountType === "credit" ? { creditLimitMinor: args.creditLimitMinor ?? 0 } : {}),
+      createdAt: now,
+    });
+    if (args.openingBalanceMinor > 0) {
+      await ctx.db.insert("accountAdjustments", {
+        accountId,
+        amountMinor: args.openingBalanceMinor,
+        adjustmentType: "initial",
+        createdAt: now,
+      });
+    }
+    for (const [sortOrder, [slug, label]] of expenseCategorySeed.entries()) {
+      await ctx.db.insert("expenseCategories", { ownerId, slug, label, sortOrder });
+    }
+    return { created: true };
+  },
+});
+
+export const createAccount = mutation({
+  args: {
+    operationId: v.string(),
+    name: v.string(),
+    accountType: v.union(...accountTypes.map((type) => v.literal(type))),
+    currencyCode: v.union(...currencies.map((currency) => v.literal(currency))),
+    openingBalanceMinor: v.number(),
+    creditLimitMinor: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const ownerId = await requireLedgerOwner(ctx.auth);
+    const profile = await ctx.db
+      .query("profiles")
+      .withIndex("by_clerk_id", (range) => range.eq("clerkId", ownerId))
+      .unique();
+    if (!profile) throw new Error("Finish setup before adding an account.");
+
+    const operationId = requireTrimmed(args.operationId, "operation ID", 120);
+    const name = requireTrimmed(args.name, "account name", 80);
+    assertAmount(args.openingBalanceMinor, true, "Opening balance");
+    const creditLimitMinor = args.creditLimitMinor ?? 0;
+    if (args.accountType === "credit") assertAmount(creditLimitMinor, true, "Credit limit");
+    const requestFingerprint = JSON.stringify([
+      name,
+      args.accountType,
+      args.currencyCode,
+      args.openingBalanceMinor,
+      args.accountType === "credit" ? creditLimitMinor : null,
+    ]);
+    const existing = await ctx.db
+      .query("accountOperations")
+      .withIndex("by_owner_operation", (range) => range.eq("ownerId", ownerId).eq("operationId", operationId))
+      .unique();
+    if (existing) {
+      assertLedgerOwner(existing.ownerId, ownerId);
+      if (existing.requestFingerprint !== requestFingerprint) {
+        throw new Error("This retry ID already belongs to a different account change.");
+      }
+      return { accountId: existing.accountId, replayed: true };
+    }
+
+    const now = Date.now();
+    const accountId = await ctx.db.insert("accounts", {
+      ownerId,
+      name,
+      accountType: args.accountType,
+      currencyCode: args.currencyCode,
+      ...(args.accountType === "credit" ? { creditLimitMinor } : {}),
+      createdAt: now,
+    });
+    if (args.openingBalanceMinor > 0) {
+      await ctx.db.insert("accountAdjustments", {
+        accountId,
+        amountMinor: args.openingBalanceMinor,
+        adjustmentType: "initial",
+        createdAt: now,
+      });
+    }
+    await ctx.db.insert("accountOperations", {
+      ownerId,
+      operationId,
+      requestFingerprint,
+      accountId,
+      createdAt: now,
+    });
+    return { accountId, replayed: false };
+  },
+});
+
+export const createExpense = mutation({
+  args: {
+    operationId: v.string(),
+    accountId: v.id("accounts"),
+    categoryId: v.id("expenseCategories"),
+    amountMinor: v.number(),
+    date: v.string(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const ownerId = await requireLedgerOwner(ctx.auth);
+    const operationId = requireTrimmed(args.operationId, "operation ID", 120);
+    assertAmount(args.amountMinor, false, "Expense amount");
+    if (!isValidDateOnly(args.date)) throw new Error("Choose a valid expense date.");
+    const note = args.note?.trim() ?? "";
+    if (note.length > 500) throw new Error("Expense notes are limited to 500 characters.");
+    const requestFingerprint = JSON.stringify([
+      args.accountId,
+      args.categoryId,
+      args.amountMinor,
+      args.date,
+      note,
+    ]);
+    const existing = await ctx.db
+      .query("expenseOperations")
+      .withIndex("by_owner_operation", (range) => range.eq("ownerId", ownerId).eq("operationId", operationId))
+      .unique();
+    if (existing) {
+      assertLedgerOwner(existing.ownerId, ownerId);
+      if (existing.requestFingerprint !== requestFingerprint) {
+        throw new Error("This retry ID already belongs to a different expense.");
+      }
+      return { expenseId: existing.expenseId, replayed: true };
+    }
+
+    const [account, category] = await Promise.all([
+      ctx.db.get(args.accountId),
+      ctx.db.get(args.categoryId),
+    ]);
+    if (!account) throw new Error("Choose an account in your ledger.");
+    if (!category) throw new Error("Choose a category in your ledger.");
+    assertLedgerOwner(account.ownerId, ownerId);
+    assertLedgerOwner(category.ownerId, ownerId);
+
+    const now = Date.now();
+    const expenseId = await ctx.db.insert("expenses", {
+      accountId: account._id,
+      categoryId: category._id,
+      amountMinor: args.amountMinor,
+      date: args.date,
+      ...(note ? { note } : {}),
+      planned: false,
+      createdAt: now,
+    });
+    await ctx.db.insert("expenseOperations", {
+      ownerId,
+      operationId,
+      requestFingerprint,
+      expenseId,
+      createdAt: now,
+    });
+    return { expenseId, replayed: false };
+  },
+});

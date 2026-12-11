@@ -1,0 +1,36 @@
+{
+  "name": "@kuwi/online",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 4184",
+    "build": "next build",
+    "start": "next start --port 4184",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "test:e2e": "playwright test --config playwright.config.mjs"
+  },
+  "dependencies": {
+    "@clerk/nextjs": "^7.12.4",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "convex": "^1.51.2",
+    "next": "^16.5.1",
+    "radix-ui": "^1.8.4",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "tailwind-merge": "^3.7.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.0",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "~19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "^16.5.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3"
+  }
+}

@@ -1,39 +1,48 @@
 # Kuwi scope
 
-Updated: 2026-11-12
+Updated: 2026-12-12
 
 ## Confirmed direction
 
+Kuwi has two web apps during a staged migration. The local Expo PWA keeps
+offline access and its existing finance workflows. The online replacement uses
+Next.js, Clerk, and Convex for cross-device access. See
+[ADR-0009](adr/0009-build-the-online-replacement-with-nextjs.md).
+
 - Build for Anthony's personal use first, then consider invited testers.
-- Deliver Kuwi as an installable PWA, with iPhone Safari and Home Screen use
-  first. This replaces the proposed native iPhone installation route. See
-  [the PWA decision](adr/0007-deliver-kuwi-as-a-pwa.md).
+- Keep the current app available as an installable PWA while the online
+  replacement gains the existing finance workflows. The online app supports
+  regular browser use; Home Screen installation is optional.
 - Design an original interface inspired by Wise and Revolut. Tarsi parity was
   retired because public reference material is too limited to verify it reliably.
 - Use Kuwi as the project name.
-- Use Expo, React Native Web, Expo Router, and Reanimated for the PWA client.
-  See [the client-stack decision](adr/0008-use-expo-for-the-pwa-client.md).
+- Use Expo, React Native Web, Expo Router, and Reanimated for the local app.
+  Use Next.js, Tailwind CSS, and shadcn/ui for the online replacement.
+  See [the client-stack decision](adr/0008-use-expo-for-the-pwa-client.md) and
+  [the online app decision](adr/0009-build-the-online-replacement-with-nextjs.md).
 - Use the validated SQLite/WASM release with OPFS SAHPool for the first Expo
   build. The disposable probe passed desktop checks and Anthony's physical
   iPhone checks. Repeat validation on the integrated finance app before using
   real data. See [the results](pwa-storage-test-results.md).
-- Keep tracking and quick entry usable offline, with optional cloud AI for
-  advanced features. The specific AI implementation and provider remain open.
+- Keep tracking and quick entry usable offline in the local app. The online
+  app requires a connection. The AI implementation and provider remain open.
 - Start with a ₱0/month operating budget. Evaluate paid AI separately before
   enabling it.
 - Allow local use without signing in. Require an account only when enabling
   cloud features.
-- Keep durable local storage in SQLite/OPFS and synchronize changes to Convex.
-  The local database and Convex have separate transaction boundaries.
-- Use Clerk for authentication when enabling cloud features.
+- Keep the local ledger in SQLite/OPFS. The online app stores a separate ledger
+  in Convex and does not synchronize local records into it.
+- Require Clerk sign-in for online ledger access.
 - Require strict third normal form (3NF) for the logical source-data schema
   and ACID transactions for related database writes. See
   [the data integrity decision](adr/0006-require-3nf-and-acid.md).
 - Use Convex for cloud data, following Anthony's preference for its reactive
   workflow and concern about Supabase Free inactivity pausing. See
   [the database decision](adr/0003-use-convex-for-cloud-data.md).
-- Deliver working stages, beginning with accounts, transactions, transfers, and
-  budgets.
+- Deliver the online replacement in stages, starting with sign-in, account
+  setup, and expense entry. Keep the local app available until the replacement
+  covers account management, expense and income tracking, activity, transfers,
+  budgets, and backup and restore.
 - Start with fresh data. Anthony has no existing Tarsi data to migrate.
 - Include onboarding and initial data setup in the first usable build.
 - Keep the app UI mascot-free, and use the original koala mascot only for the
@@ -88,9 +97,16 @@ installation, full offline reopening, and populated Safari ownership handoff
 passed for setup. An iOS 27.2 iPhone simulator completed setup with the
 software keyboard and custom number pad. Setup transitions worked; identical
 Tarsi animation timing is not established. Home, grouped Wallet, and the
-remaining finance workflows are outstanding. The Cloudflare
-storage probe remains separate. Clerk and Convex have not been provisioned for
-the app.
+remaining finance workflows are outstanding. The Cloudflare storage probe
+remains separate.
+
+The app in `apps/kuwi-online` provides sign-in, initial profile and account
+setup, account creation, expense entry, and reactive Convex balances. It starts
+with an empty ledger and does not import SQLite data. Clerk and Convex projects
+have not been provisioned for it, so the same-user two-browser journey and
+separate-user isolation are unverified. The local app remains available until
+the online app covers its account, transaction, transfer, budget, and recovery
+workflows.
 
 ## Data rules
 

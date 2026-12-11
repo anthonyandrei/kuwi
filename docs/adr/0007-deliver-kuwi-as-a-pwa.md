@@ -1,5 +1,9 @@
 # Deliver Kuwi as a PWA
 
+Revised: 2026-12-12 for the online replacement by
+[ADR-0009](0009-build-the-online-replacement-with-nextjs.md). The local app
+remains an installable PWA while the online replacement is built.
+
 Accepted: 2026-11-07
 
 Deliver an installable PWA for iPhone Safari and Home Screen use first. Anthony
