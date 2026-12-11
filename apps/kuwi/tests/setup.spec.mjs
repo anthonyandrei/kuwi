@@ -1901,6 +1901,27 @@ test("Quick entry confirms the save on Home and opens the selected row in histor
   await expect(page.locator(`[id="history-entry-${transactionId}"]`)).toBeInViewport();
 });
 
+test("currency confirmation returns focus to the wallet picker trigger", async ({ page }) => {
+  await fundedSetup(page);
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await nav.getByRole("button", { name: "Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
+  await page.getByLabel("Account name", { exact: true }).fill("Dollar wallet");
+  await page.getByRole("button", { name: "USD US Dollar", exact: true }).click();
+  await page.getByRole("button", { name: "Save account", exact: true }).click();
+
+  await nav.getByRole("button", { name: "Add transaction", exact: true }).click();
+  await page.getByLabel("Expense amount", { exact: true }).fill("10");
+  const walletTrigger = page.getByRole("button", { name: "Wallet, Cash · PHP", exact: true });
+  await walletTrigger.click();
+  const walletPicker = page.getByRole("dialog", { name: "Choose wallet", exact: true });
+  await walletPicker.getByRole("button", { name: /Dollar wallet · USD/ }).click();
+  await expect(page.getByRole("dialog", { name: "Confirm wallet currency change", exact: true })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(walletTrigger).toBeFocused();
+});
+
 test("Wallet shows net worth by currency and masks every total with balances", async ({ page }) => {
   await fundedSetup(page);
   await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
@@ -2063,6 +2084,7 @@ test("account forms follow Back and Forward without hiding Wallet navigation or 
 
 test("setup headings, currency selection, and the number pad work in a short viewport", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("main")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Make yourself at home.", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Continue offline", exact: true }).click();
   await expect(page.getByRole("heading", { name: "What should Kuwi call you?", level: 1 })).toBeVisible();
@@ -2133,7 +2155,7 @@ test("shared confirmation and Move to group dialogs have names and restore focus
   await expect(move).toBeFocused();
 });
 
-test("transfer and transaction date field boundaries meet 3:1 in light and dark appearance", async ({ page }) => {
+test("form field boundaries meet 3:1 against surrounding colors in light and dark appearance", async ({ page }) => {
   await fundedSetup(page);
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await nav.getByRole("button", { name: "Wallet", exact: true }).click();
@@ -2144,6 +2166,7 @@ test("transfer and transaction date field boundaries meet 3:1 in light and dark 
   await page.getByRole("button", { name: "Transfer between accounts", exact: true }).click();
   const fromAccount = page.getByLabel("From account", { exact: true });
   const toAccount = page.getByLabel("To account", { exact: true });
+  const transferAmount = page.getByLabel("Transfer amount", { exact: true });
 
   const contrast = (color, background) => page.evaluate(([colorValue, backgroundValue]) => {
     const channel = (value) => {
@@ -2161,9 +2184,14 @@ test("transfer and transaction date field boundaries meet 3:1 in light and dark 
   const checkBoundary = async (field) => {
     const colors = await field.evaluate((element) => {
       const style = getComputedStyle(element);
-      return { border: style.borderTopColor, background: style.backgroundColor };
+      return {
+        border: style.borderTopColor,
+        background: style.backgroundColor,
+        outside: getComputedStyle(document.body).backgroundColor,
+      };
     });
     expect(await contrast(colors.border, colors.background)).toBeGreaterThanOrEqual(3);
+    expect(await contrast(colors.border, colors.outside)).toBeGreaterThanOrEqual(3);
   };
 
   const openExpense = async () => {
@@ -2176,9 +2204,12 @@ test("transfer and transaction date field boundaries meet 3:1 in light and dark 
     await page.emulateMedia({ colorScheme });
     await checkBoundary(fromAccount);
     await checkBoundary(toAccount);
+    await checkBoundary(transferAmount);
     await openExpense();
     const date = page.getByLabel("Expense date", { exact: true });
-    await page.getByLabel("Expense amount", { exact: true }).fill("1");
+    const amount = page.getByLabel("Expense amount", { exact: true });
+    await amount.fill("1");
+    await checkBoundary(amount);
     await checkBoundary(date);
     await date.fill("");
     await page.getByRole("button", { name: "Save expense", exact: true }).click();
@@ -2189,9 +2220,23 @@ test("transfer and transaction date field boundaries meet 3:1 in light and dark 
     await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
     await page.getByRole("button", { name: "Transfer between accounts", exact: true }).click();
   }
+
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await nav.getByRole("button", { name: "Budgets", exact: true }).click();
+  await page.getByRole("button", { name: "Create budget", exact: true }).click();
+  await page.getByRole("button", { name: "Food", exact: true }).click();
+  await page.getByRole("button", { name: "Budget period, Monthly", exact: true }).click();
+  await page.getByRole("radio", { name: "Bi-weekly", exact: true }).click();
+  const cycleStart = page.getByLabel("Bi-weekly cycle start", { exact: true });
+  const cycleEnd = page.getByLabel("Bi-weekly cycle end", { exact: true });
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+    await checkBoundary(cycleStart);
+    await checkBoundary(cycleEnd);
+  }
 });
 
-test("Activity mounts a first page and reaches the oldest filtered entry", async ({ page }) => {
+test("Activity and account history paginate large ledgers and preserve a focused older row", async ({ page }) => {
   await fundedSetup(page);
   await releaseAppForWorker(page);
   const yesterday = await localDateOffset(page, -1);
@@ -2244,25 +2289,51 @@ test("Activity mounts a first page and reaches the oldest filtered entry", async
         note: "Other wallet recent",
       },
     },
+    {
+      command: "createTransfer",
+      args: {
+        operationId: "audit-old-history-transfer",
+        fromAccountId: accountId,
+        toAccountId: otherAccount.id,
+        amountMinor: 100,
+        receivedAmountMinor: 100,
+        exchangeRate: "1",
+        feeMinor: 0,
+        date: "2010-01-01",
+        note: "Old transfer",
+      },
+    },
   ]);
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
+
+  await nav.getByRole("button", { name: "Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "View account Cash", exact: true }).click();
+  await page.getByRole("button", { name: "Transaction history", exact: true }).click();
+  const historyRows = page.locator('[id^="history-entry-"]');
+  await expect.poll(() => historyRows.count()).toBe(40);
+  await expect(page.getByText("Posted 00", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show older entries", exact: true }).click();
+  await expect(historyRows).toHaveCount(71);
+  await expect(page.getByText("Posted 00", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Back to account", exact: true }).click();
+
   await nav.getByRole("button", { name: "Activity", exact: true }).click();
   const activityRows = page.locator('[id^="activity-"]');
-  await expect(page.getByText("71 entries", { exact: true })).toBeVisible();
+  await expect(page.getByText("72 entries", { exact: true })).toBeVisible();
   await expect.poll(() => activityRows.count()).toBeLessThanOrEqual(50);
   await expect(page.getByRole("button", { name: "Show older activity", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Posted", exact: true }).click();
   const walletFilter = page.getByRole("combobox", { name: "Wallet filter", exact: true });
   await walletFilter.selectOption(accountId);
-  await expect(page.getByText("60 entries · Cash", { exact: true })).toBeVisible();
+  await expect(page.getByText("61 entries · Cash", { exact: true })).toBeVisible();
   await expect.poll(() => activityRows.count()).toBe(50);
   await expect(page.getByText("Other wallet recent", { exact: true })).toHaveCount(0);
   await expect(activityRows.first()).toHaveAttribute("aria-label", /Posted expense, Posted 59/);
   await page.getByRole("button", { name: "Show older activity", exact: true }).click();
   await expect(page.getByRole("button", { name: /Posted expense, Posted 00/ })).toBeVisible();
-  await expect(activityRows).toHaveCount(60);
+  await expect(activityRows).toHaveCount(61);
   await expect(activityRows.first()).toHaveAttribute("aria-label", /Posted expense, Posted 59/);
   await expect(activityRows.last()).toHaveAttribute("aria-label", /Posted expense, Posted 00/);
   const recentDate = await page.evaluate((date) => new Intl.DateTimeFormat("en-PH", {
@@ -2273,7 +2344,72 @@ test("Activity mounts a first page and reaches the oldest filtered entry", async
     month: "long", day: "numeric", year: "numeric", timeZone: "UTC",
   }).format(new Date("2010-01-01T00:00:00.000Z")));
   await expect(page.getByText(oldestDate, { exact: true })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Edit Posted 00", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Posted transfer, Old transfer/ })).toBeVisible();
+  await page.getByRole("button", { name: /Posted transfer, Old transfer/ }).click();
+  await expect(page.getByRole("heading", { name: "Transaction history", exact: true })).toBeVisible();
+  await expect(page.locator('[id^="history-entry-transfer:"]').filter({ hasText: "Old transfer" })).toBeInViewport();
+});
+
+test("custom radio groups follow arrow keys with one tab stop", async ({ page }) => {
+  await fundedSetup(page);
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await nav.getByRole("button", { name: "Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
+  const accountTypes = page.getByRole("radiogroup", { name: "Account type", exact: true });
+  const debit = accountTypes.getByRole("radio", { name: "Debit", exact: true });
+  const assets = accountTypes.getByRole("radio", { name: "Assets", exact: true });
+  await expect(debit).toHaveAttribute("tabindex", "0");
+  await expect(assets).toHaveAttribute("tabindex", "-1");
+  await debit.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(assets).toBeFocused();
+  await expect(assets).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("ArrowLeft");
+  await expect(debit).toBeFocused();
+  await page.getByLabel("Account name", { exact: true }).fill("Reserve");
+  await page.getByRole("button", { name: "Save account", exact: true }).click();
+
+  await nav.getByRole("button", { name: "Budgets", exact: true }).click();
+  await page.getByRole("button", { name: "Create budget", exact: true }).click();
+  await page.getByRole("button", { name: "Food", exact: true }).click();
+  const budgetTypes = page.getByRole("radiogroup", { name: "Budget type", exact: true });
+  const fixed = budgetTypes.getByRole("radio", { name: "Fixed amount", exact: true });
+  const percentage = budgetTypes.getByRole("radio", { name: "Percentage of income", exact: true });
+  await fixed.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(percentage).toBeFocused();
+  await expect(percentage).toHaveAttribute("aria-checked", "true");
+
+  await page.getByRole("button", { name: "Budget period, Monthly", exact: true }).click();
+  const periods = page.getByRole("radiogroup", { name: "Budget period", exact: true });
+  const monthly = periods.getByRole("radio", { name: "Monthly", exact: true });
+  const biweekly = periods.getByRole("radio", { name: "Bi-weekly", exact: true });
+  await monthly.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(biweekly).toBeFocused();
+  await expect(biweekly).toHaveAttribute("aria-checked", "true");
+});
+
+test("small-screen transaction, budget, and wallet controls meet 44px touch targets", async ({ page }) => {
+  await fundedSetup(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+
+  await nav.getByRole("button", { name: "Add transaction", exact: true }).click();
+  const noteToggle = page.getByRole("button", { name: "Add note (optional)", exact: true });
+  await expect.poll(() => noteToggle.boundingBox().then((box) => box.height)).toBeGreaterThanOrEqual(44);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+
+  await nav.getByRole("button", { name: "Wallet", exact: true }).click();
+  const editWallet = page.getByRole("button", { name: "Edit account Cash", exact: true });
+  await expect.poll(() => editWallet.boundingBox().then((box) => box.width)).toBeGreaterThanOrEqual(44);
+  await expect.poll(() => editWallet.boundingBox().then((box) => box.height)).toBeGreaterThanOrEqual(44);
+
+  await nav.getByRole("button", { name: "Budgets", exact: true }).click();
+  await page.getByRole("button", { name: "Create budget", exact: true }).click();
+  await page.getByRole("button", { name: "Food", exact: true }).click();
+  const rollover = page.getByRole("checkbox", { name: "Carry unused budget forward", exact: true });
+  await expect.poll(() => rollover.boundingBox().then((box) => box.height)).toBeGreaterThanOrEqual(44);
 });
 
 test("updating the shell drops cached fonts and keeps saved accounts writable offline", async ({

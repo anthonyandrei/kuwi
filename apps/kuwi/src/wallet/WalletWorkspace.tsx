@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
   accountName: { flex: 1, minWidth: 120, color: ink, fontSize: 18, lineHeight: 24, fontWeight: "700" },
   balance: { flexShrink: 1, color: ink, fontSize: 19, lineHeight: 25, fontWeight: "700", fontVariant: ["tabular-nums"] },
   viewText: { color: "var(--kuwi-accent-text)", fontSize: 14, lineHeight: 20, fontWeight: "700" },
-  moveButton: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, backgroundColor: "var(--kuwi-page)" },
+  moveButton: { alignSelf: "flex-start", minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10, backgroundColor: "var(--kuwi-page)" },
   cardActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   actionText: { color: ink, fontSize: 14, lineHeight: 20, fontWeight: "600" },
   visibilityButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: "var(--kuwi-selected)" },

@@ -27,6 +27,7 @@ import { useDialogFocus } from "../ui/dialogFocus";
 const ink = "var(--kuwi-ink)";
 const sage = "var(--kuwi-accent-button)";
 const accentText = "var(--kuwi-accent-text)";
+const historyPageSize = 40;
 const transactionDrafts = new Map<string, { amount: string; note: string; date: string; categoryId: string; categories: Record<"expense" | "income", string>; accountId: string }>();
 
 /** Discard every in-memory transaction draft after the ledger is replaced. */
@@ -104,6 +105,11 @@ export function TransactionWorkspace({
 }) {
   const [quickMode, setQuickMode] = useState<"expense" | "income">(mode === "income" ? "income" : "expense");
   const [historyFilter, setHistoryFilter] = useState<"all" | "posted" | "planned">("all");
+  const [historyPage, setHistoryPage] = useState<{
+    accountId: string;
+    filter: "all" | "posted" | "planned";
+    count: number;
+  }>({ accountId: ledger.account.id, filter: "all", count: historyPageSize });
   const activeMode = quickEntry ? quickMode : mode;
   const draftKey = `${ledger.account.id}:${quickEntry ? "quick-entry" : mode}`;
   const savedDraft = transactionDrafts.get(draftKey);
@@ -130,7 +136,7 @@ export function TransactionWorkspace({
   const [quickPicker, setQuickPicker] = useState<"account" | "category" | "date" | null>(null);
   const [pendingWallet, setPendingWallet] = useState<Account | null>(null);
   useDialogFocus(Boolean(quickPicker), "quick-transaction-picker-dialog", () => setQuickPicker(null));
-  useDialogFocus(Boolean(pendingWallet), "quick-wallet-currency-dialog", () => setPendingWallet(null));
+  useDialogFocus(Boolean(pendingWallet), "quick-wallet-currency-dialog", () => setPendingWallet(null), "quick-entry-wallet-trigger");
   useDialogFocus(Boolean(confirmingTransferRemoval), "remove-transfer-dialog", () => setConfirmingTransferRemoval(null));
   const [noteExpanded, setNoteExpanded] = useState(Boolean(savedDraft?.note));
   const operationAttempt = useRef<{
@@ -531,6 +537,16 @@ export function TransactionWorkspace({
       right.createdAt.localeCompare(left.createdAt) ||
       right.id.localeCompare(left.id),
     );
+    const focusedHistoryIndex = activeTransactionId
+      ? historyItems.findIndex((item) =>
+        `${item.kind === "transaction" ? item.transaction.kind : "transfer"}:${item.id}` === activeTransactionId,
+      )
+      : -1;
+    const historyVisibleCount = historyPage.accountId === account.id && historyPage.filter === historyFilter
+      ? historyPage.count
+      : historyPageSize;
+    const visibleHistoryCount = Math.max(historyVisibleCount, focusedHistoryIndex + 1);
+    const visibleHistoryItems = historyItems.slice(0, visibleHistoryCount);
 
     return (
       <View style={styles.content}>
@@ -581,7 +597,10 @@ export function TransactionWorkspace({
                 accessibilityLabel={filter === "all" ? label : `${label} activity`}
                 accessibilityState={{ selected: historyFilter === filter }}
                 aria-pressed={historyFilter === filter}
-                onPress={() => setHistoryFilter(filter)}
+                onPress={() => {
+                  setHistoryPage({ accountId: account.id, filter, count: historyPageSize });
+                  setHistoryFilter(filter);
+                }}
                 style={[styles.category, historyFilter === filter && styles.categorySelected]}
               >
                 <Text style={[styles.categoryText, historyFilter === filter && styles.categoryTextSelected]}>
@@ -602,7 +621,7 @@ export function TransactionWorkspace({
           </View>
         ) : (
           <ScrollView style={styles.history}>
-            {historyItems.map((item) => item.kind === "transaction" ? (() => {
+            {visibleHistoryItems.map((item) => item.kind === "transaction" ? (() => {
                 const transaction = item.transaction;
                 const categoryLabel = transaction.category_label ?? "Income";
                 const amountLabel = formatMoney(
@@ -721,6 +740,19 @@ export function TransactionWorkspace({
                 </View>
               </View>
             ))}
+            {visibleHistoryCount < historyItems.length ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setHistoryPage({
+                  accountId: account.id,
+                  filter: historyFilter,
+                  count: Math.min(visibleHistoryCount + historyPageSize, historyItems.length),
+                })}
+                style={styles.back}
+              >
+                <ActionLabel icon="down"><Text style={styles.backText}>Show older entries</Text></ActionLabel>
+              </Pressable>
+            ) : null}
           </ScrollView>
         )}
         {removedTransfer ? (
@@ -941,7 +973,7 @@ export function TransactionWorkspace({
             ["Category", selectedCategory, "category"],
             ["Date", quickDateLabel, "date"],
           ] as const).map(([label, value, picker]) => (
-            <Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label}, ${value}`} onPress={() => setQuickPicker(picker)} style={styles.quickRow}>
+            <Pressable nativeID={label === "Wallet" ? "quick-entry-wallet-trigger" : undefined} key={label} accessibilityRole="button" accessibilityLabel={`${label}, ${value}`} onPress={() => setQuickPicker(picker)} style={styles.quickRow}>
               <View style={styles.quickRowCopy}>
                 <Text style={styles.quickRowLabel}>{label}</Text>
                 <Text style={styles.quickRowValue}>{value}</Text>
@@ -1270,7 +1302,7 @@ const styles = StyleSheet.create({
   quickRowCopy: { flex: 1, gap: 2 },
   quickRowLabel: { color: "var(--kuwi-secondary-text)", fontSize: 12, lineHeight: 16, fontWeight: "600" },
   quickRowValue: { color: ink, fontSize: 15, lineHeight: 20, fontWeight: "700" },
-  addNote: { alignSelf: "flex-start", minHeight: 40, justifyContent: "center" },
+  addNote: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
   pickerOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "color-mix(in srgb, var(--kuwi-ink) 42%, transparent)" },
   pickerSheet: { maxHeight: "78%", gap: 10, padding: 22, paddingBottom: "max(22px, env(safe-area-inset-bottom))", borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: "var(--kuwi-page)" },
   currencyConfirm: { width: "100%", maxWidth: 440, alignSelf: "center", padding: 22, gap: 12, borderRadius: 22, backgroundColor: "var(--kuwi-page)" },

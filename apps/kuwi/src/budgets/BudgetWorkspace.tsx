@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { database, type BudgetRecord, type BudgetState, type SaveBudgetInput, type SaveBudgetResult } from "../storage/client";
 import { ActionIcon, ActionLabel, type ActionIconName, FormHeader } from "../ui/ScreenControls";
 import { userFacingFailure } from "../ui/feedback";
+import { isRadioGroupKeyNavigationActive } from "../ui/radioGroupKeyboard";
 
 const ink = "var(--kuwi-ink)";
 const sage = "var(--kuwi-accent-button)";
@@ -526,12 +527,13 @@ export function BudgetWorkspace({
             </>
           ) : null}
           <Text style={styles.label}>Budget type</Text>
-          <View style={styles.options}>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Budget type" style={styles.options}>
             {(["fixed", "percentage"] as const).map((type) => (
               <Pressable
                 key={type}
                 accessibilityRole="radio"
                 aria-checked={form.type === type}
+                tabIndex={form.type === type ? 0 : -1}
                 accessibilityLabel={type === "fixed" ? "Fixed amount" : "Percentage of income"}
                 accessibilityState={{ checked: form.type === type }}
                 onPress={() => { setConfirmingClear(false); setForm({ ...form, type, amount: "1", rolloverEnabled: type === "fixed" && form.rolloverEnabled }); }}
@@ -571,17 +573,18 @@ export function BudgetWorkspace({
             <Text style={styles.settingsHint}>{periodOptionsOpen ? "Done" : "Change"}</Text>
           </Pressable>
           {periodOptionsOpen ? (
-            <View style={styles.periods}>
+            <View accessibilityRole="radiogroup" accessibilityLabel="Budget period" style={styles.periods}>
               {periods.map(([interval, label]) => (
                 <Pressable
                   key={interval}
                   accessibilityRole="radio"
                   aria-checked={form.interval === interval}
+                  tabIndex={form.interval === interval ? 0 : -1}
                   accessibilityLabel={label}
                   accessibilityState={{ checked: form.interval === interval }}
                   onPress={() => {
                     setForm({ ...form, interval });
-                    setPeriodOptionsOpen(false);
+                    if (!isRadioGroupKeyNavigationActive()) setPeriodOptionsOpen(false);
                   }}
                   style={[styles.period, form.interval === interval && styles.periodSelected]}
                 >
@@ -600,7 +603,7 @@ export function BudgetWorkspace({
                 type: "date",
                 value: form.biweeklyStartDate,
                 onChange: (event: { currentTarget: { value: string } }) => { setError(""); changeBiweeklyStart(event.currentTarget.value); },
-                style: { boxSizing: "border-box", width: "100%", padding: 14, border: "1px solid var(--kuwi-border)", borderRadius: 12, fontSize: 17, color: ink, backgroundColor: "var(--kuwi-surface)" },
+                style: { boxSizing: "border-box", width: "100%", padding: 14, border: "1px solid var(--kuwi-input-border)", borderRadius: 12, fontSize: 17, color: ink, backgroundColor: "var(--kuwi-surface)" },
               })}
               <Text style={styles.label}>Bi-weekly cycle end</Text>
               {createElement("input", {
@@ -610,7 +613,7 @@ export function BudgetWorkspace({
                 type: "date",
                 value: form.biweeklyEndDate,
                 onChange: (event: { currentTarget: { value: string } }) => { setError(""); changeBiweeklyEnd(event.currentTarget.value); },
-                style: { boxSizing: "border-box", width: "100%", padding: 14, border: "1px solid var(--kuwi-border)", borderRadius: 12, fontSize: 17, color: ink, backgroundColor: "var(--kuwi-surface)" },
+                style: { boxSizing: "border-box", width: "100%", padding: 14, border: "1px solid var(--kuwi-input-border)", borderRadius: 12, fontSize: 17, color: ink, backgroundColor: "var(--kuwi-surface)" },
               })}
               {error === "Choose a valid bi-weekly start and end date." ? (
                 <Text nativeID="budget-date-error" accessibilityRole="alert" style={styles.error}>{error}</Text>
@@ -754,7 +757,7 @@ const styles = StyleSheet.create({
   period: { minHeight: 44, paddingVertical: 9, paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: "var(--kuwi-input-border)", backgroundColor: "var(--kuwi-surface)" },
   periodSelected: { borderColor: sage, backgroundColor: "var(--kuwi-selected)" },
   periodText: { color: ink, fontSize: 13, fontWeight: "600" },
-  checkbox: { paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 10 },
+  checkbox: { minHeight: 44, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 10 },
   checkMark: { width: 22, height: 22, borderWidth: 2, borderColor: sage, borderRadius: 5, backgroundColor: "var(--kuwi-surface)", alignItems: "center", justifyContent: "center" },
   checkText: { color: ink, fontSize: 16, lineHeight: 18, fontWeight: "800" },
   button: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingVertical: 10, paddingHorizontal: 13, borderRadius: 10, backgroundColor: sage },

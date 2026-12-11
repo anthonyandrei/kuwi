@@ -1,7 +1,12 @@
 import { useEffect, useRef } from "react";
 
 /** Keep browser keyboard focus inside an open dialog and return it on dismissal. */
-export function useDialogFocus(open: boolean, dialogId: string, onDismiss: () => void) {
+export function useDialogFocus(
+  open: boolean,
+  dialogId: string,
+  onDismiss: () => void,
+  returnFocusId?: string,
+) {
   const wasOpen = useRef(false);
   const returnFocus = useRef<HTMLElement | null>(null);
   const dismiss = useRef(onDismiss);
@@ -25,9 +30,12 @@ export function useDialogFocus(open: boolean, dialogId: string, onDismiss: () =>
     }
 
     wasOpen.current = true;
-    returnFocus.current = document.activeElement instanceof HTMLElement
-      ? document.activeElement
+    const preferredReturnTarget = returnFocusId
+      ? document.getElementById(returnFocusId)
       : null;
+    returnFocus.current = preferredReturnTarget ?? (
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    );
     const background = document.getElementById("root");
     const wasInert = background?.inert ?? false;
     const previousAriaHidden = background?.getAttribute("aria-hidden") ?? null;
@@ -89,5 +97,5 @@ export function useDialogFocus(open: boolean, dialogId: string, onDismiss: () =>
         else background.setAttribute("aria-hidden", previousAriaHidden);
       }
     };
-  }, [open, dialogId]);
+  }, [open, dialogId, returnFocusId]);
 }

@@ -33,6 +33,7 @@ import { readWalletBalancesHidden, saveWalletBalancesHidden, WalletWorkspace } f
 import { SettingsWorkspace } from "../settings/SettingsWorkspace";
 import { ActionLabel, type ActionIconName, ActionConfirmation, BackButton, FormHeader, SuccessToast } from "../ui/ScreenControls";
 import { useDialogFocus } from "../ui/dialogFocus";
+import { useRadioGroupKeyboardNavigation } from "../ui/radioGroupKeyboard";
 import { userFacingFailure } from "../ui/feedback";
 const currencies = [
   ["PHP", "Philippine Peso"],
@@ -148,6 +149,7 @@ type AppRoute = { view: string; accountId?: string; mode?: string; transactionId
 
 /** Keep one local database owner while rendering navigable finance and recovery workspaces. */
 export default function Home() {
+  useRadioGroupKeyboardNavigation();
   const router = useRouter();
   const { width: screenWidth } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
@@ -972,6 +974,7 @@ export default function Home() {
       <ScrollView
         ref={scrollRef}
         nativeID="main-scroll"
+        accessibilityRole="main"
         style={s.scroll}
         contentContainerStyle={mainWorkspace ? [s.page, s.pageWithMainNavigation] : s.page}
         keyboardShouldPersistTaps="handled"
@@ -1248,12 +1251,13 @@ export default function Home() {
                 {accountForm.mode === "create" ? (
                   <>
                     <Text style={s.label}>Account type</Text>
-                    <View style={s.typeOptions}>
+                    <View accessibilityRole="radiogroup" accessibilityLabel="Account type" style={s.typeOptions}>
                       {(["debit", "assets", "credit"] as const).map((type) => (
                         <Pressable
                           key={type}
                           accessibilityRole="radio"
                           aria-checked={accountType === type}
+                          tabIndex={accountType === type ? 0 : -1}
                           accessibilityState={{ checked: accountType === type }}
                           accessibilityLabel={type === "assets" ? "Assets" : type === "credit" ? "Credit" : "Debit"}
                           onPress={() => {

@@ -182,20 +182,20 @@ test("system appearance changes live and narrow account rows stay within the vie
     };
     const colors = async () => page.evaluate(() => {
       const heading = document.querySelector('[role="heading"]');
-      const action = [...document.querySelectorAll('[role="button"]')].find((item) => item.textContent?.includes("Add wallet"));
-      const actionText = action?.querySelector('[dir="auto"]');
+      const action = document.querySelector('[aria-label="Add wallet"]');
+      const actionIcon = action?.querySelector("svg path");
       return {
         page: getComputedStyle(document.body).backgroundColor,
         heading: getComputedStyle(heading).color,
         action: getComputedStyle(action).backgroundColor,
-        actionText: getComputedStyle(actionText).color,
+        actionIcon: getComputedStyle(actionIcon).stroke,
       };
     });
 
     let palette = await colors();
     expect(palette.page).toBe("rgb(24, 34, 24)");
     expect(measureContrast(palette.heading, palette.page)).toBeGreaterThanOrEqual(4.5);
-    expect(measureContrast(palette.actionText, palette.action)).toBeGreaterThanOrEqual(4.5);
+    expect(measureContrast(palette.actionIcon, palette.action)).toBeGreaterThanOrEqual(3);
 
     await page.emulateMedia({ colorScheme: "light" });
     await expect.poll(async () => (await colors()).page).toBe("rgb(245, 247, 240)");
