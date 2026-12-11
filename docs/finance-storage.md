@@ -22,7 +22,9 @@ without planned fields, and planned entries without currency-aware transfer
 columns. Version 9 adds planned expense state and scheduled amounts, planned
 income amounts, explicit log receipts, and normalizes transfer columns. Version
 10 adds original create-request receipts for expense and income retries and a
-profile preference for the monthly budget cycle start day. Each migration
+profile preference for the monthly budget cycle start day. Version 11 adds
+transfer-removal receipts so a removed transfer cannot return when its original
+create request is retried. Each migration
 checks existing columns before changing the schema and commits in its own
 transaction. A failed step keeps its starting schema and data for a retry.
 
@@ -40,6 +42,7 @@ The v8-to-v9 migration adds whichever planned or currency columns are absent. If
 the receipt table lacks `log`, it rebuilds the table and copies existing receipts.
 The v9-to-v10 migration adds the monthly preference and nullable create
 receipts; existing marker rows keep null receipts and their existing data.
+The v10-to-v11 migration creates the transfer-removal receipt table.
 
 ## Ledger writes and balances
 
@@ -73,6 +76,13 @@ received amount uses destination minor units. A positive fee is stored as an
 expense in the Fees category and references the transfer ID. The fee name is
 `Bank transfer fee to <destination>`. The transfer uses the selected date,
 including future dates, and affects balances immediately.
+
+Removing a transfer deletes the transfer, its linked fee expense and sync
+marker, and its pending transfer operation in one transaction. A
+`removed_transfers` receipt keeps the transfer ID, removal operation ID,
+request fingerprint, and timestamp.
+The receipt makes a repeated removal safe and rejects a retry of the original
+transfer creation request. A failed removal leaves the transfer and fee intact.
 
 Budgets store one definition per expense category. A fixed amount uses
 thousandths of the preferred currency unit; a percentage uses integer
@@ -126,19 +136,22 @@ be edited or deleted as ordinary expenses.
 ## Backup contract
 
 Exports use a JSON envelope with `format: "kuwi.backup"`, backup `version: 1`,
-`schemaVersion: 10`, an ISO `exportedAt`, and an integrity object with
+`schemaVersion: 11`, an ISO `exportedAt`, and an integrity object with
 `algorithm: "SHA-256"` and a lowercase digest. The digest covers the canonical
 JSON form of `format`, `version`, `schemaVersion`, and `data`. Object keys are
 sorted recursively before hashing, and array order is retained.
 
-Current v10 data includes currencies, profiles with the monthly cycle
+Current v11 data includes currencies, profiles with the monthly cycle
 preference, accounts, adjustments, setup, pending account operations, expense
 categories and records, planned flags and scheduled amounts, pending expense
 sync markers with immutable create receipts, income categories and records,
 planned flags and scheduled amounts, pending income sync markers with immutable
 create receipts, transfers with source and received minor-unit amounts and
 their rate, pending transfer operations, transaction edit/delete/log receipts,
-canonical budget definitions, and pending budget operation receipts.
+canonical budget definitions, pending budget operation receipts, and
+`removedTransfers` receipts. Each removal receipt has a unique transfer ID and
+operation ID, a lowercase SHA-256 request fingerprint, and a timestamp. A
+removed transfer cannot also appear in the backup's transfer rows.
 The exported `fee_amount_minor` is derived from the linked fee expense. Joined
 labels and balances are also derived.
 
@@ -154,7 +167,8 @@ same-currency transfer amounts and rate `1`; currency-aware backups retain
 their recorded amounts and rates. It checks
 the digest, exact relation fields,
 SQLite value constraints, unique keys, and references before replacing data.
-Legacy formats gain canonical empty relations when restored. A transfer backup
+Version 10 backups restore with an empty transfer-removal receipt list. Legacy
+formats gain canonical empty relations when restored. A transfer backup
 must contain eligible accounts, positive source and received amounts, a
 canonical positive rate, a matching linked fee expense when a fee is present,
 and a pending operation marker.

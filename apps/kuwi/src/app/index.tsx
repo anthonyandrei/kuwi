@@ -1267,8 +1267,8 @@ export default function Home() {
                       {accountType === "debit"
                         ? "Debit wallets hold money you can spend or move. They can receive income and transfers."
                         : accountType === "assets"
-                          ? "Assets track value such as investments. They can receive expenses and transfers, but not income."
-                          : "Credit wallets track what you owe. Income lowers the amount owed; transfers can add to it up to the credit limit."}
+                          ? "Assets track value such as investments. You can record expenses against them, but they cannot receive income or be used in transfers."
+                          : "Credit wallets track what you owe. Income lowers the amount owed, and transfers sent from this wallet add to it up to the credit limit."}
                     </Text>
                   </>
                 ) : null}

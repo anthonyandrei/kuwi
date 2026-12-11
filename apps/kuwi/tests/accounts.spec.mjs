@@ -625,6 +625,10 @@ test("accounts use supported currencies and keep a credit limit separate from ow
   const assetsOption = page.getByRole("radio", { name: "Assets" });
   await expect(assetsOption).toHaveAttribute("aria-checked", "true");
   await expect(assetsOption).toContainText("✓");
+  await expect(page.getByText(
+    "Assets track value such as investments. You can record expenses against them, but they cannot receive income or be used in transfers.",
+    { exact: true },
+  )).toBeVisible();
   const phpOption = page.getByRole("button", { name: "PHP Philippine Peso" });
   const usdOption = page.getByRole("button", { name: "USD US Dollar" });
   await expect(phpOption).toHaveAttribute("aria-pressed", "true");
