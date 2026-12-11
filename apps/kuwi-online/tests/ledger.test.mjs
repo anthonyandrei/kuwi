@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { deriveAccountBalance, deriveNetWorth, formatMinorUnits, isValidDateOnly, parseAmountToMinorUnits } from "../convex/ledgerMath.ts";
 import { assertLedgerOwner, requireLedgerOwner } from "../convex/authorization.ts";
+import { clearPendingOperationId, getOrCreatePendingOperationId } from "../src/pendingOperations.ts";
 
 test("parses exact currency amounts into minor units", () => {
   assert.equal(parseAmountToMinorUnits("1234.56", "PHP"), 123456);
@@ -64,4 +65,26 @@ test("requires a signed-in owner and rejects another user's records", async () =
   );
   assert.throws(() => assertLedgerOwner("user-b", "user-a"), /does not belong to this ledger/);
   assert.doesNotThrow(() => assertLedgerOwner("user-a", "user-a"));
+});
+
+test("keeps pending operation IDs across reloads and separates users and operation types", () => {
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  let generated = 0;
+  const createId = () => `operation-${++generated}`;
+
+  const expenseId = getOrCreatePendingOperationId(storage, "user-a", "expense", createId);
+  assert.equal(expenseId, "operation-1");
+  assert.equal(getOrCreatePendingOperationId(storage, "user-a", "expense", createId), expenseId);
+  assert.equal(getOrCreatePendingOperationId(storage, "user-a", "account", createId), "operation-2");
+  assert.equal(getOrCreatePendingOperationId(storage, "user-b", "expense", createId), "operation-3");
+
+  clearPendingOperationId(storage, "user-a", "expense", "stale-operation");
+  assert.equal(getOrCreatePendingOperationId(storage, "user-a", "expense", createId), expenseId);
+  clearPendingOperationId(storage, "user-a", "expense", expenseId);
+  assert.equal(getOrCreatePendingOperationId(storage, "user-a", "expense", createId), "operation-4");
 });

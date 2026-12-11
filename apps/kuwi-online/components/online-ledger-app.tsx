@@ -1,6 +1,6 @@
 "use client";
 
-import { SignedIn, SignedOut, UserButton } from "@clerk/nextjs";
+import { SignedIn, SignedOut, UserButton, useUser } from "@clerk/nextjs";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -10,6 +10,7 @@ import { formatMinorUnits, parseAmountToMinorUnits, currencyPrecision, type Acco
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LedgerErrorBoundary } from "@/components/ledger-error-boundary";
+import { clearPendingOperationId, getOrCreatePendingOperationId, type PendingOperationKind } from "@/src/pendingOperations";
 
 type Ledger = NonNullable<FunctionReturnType<typeof api.ledger.getLedger>>;
 type Account = Ledger["accounts"][number];
@@ -63,6 +64,7 @@ export function OnlineLedgerApp() {
 
 function LedgerWorkspace() {
   const { isLoading, isAuthenticated } = useConvexAuth();
+  const { user } = useUser();
   const ledger = useQuery(api.ledger.getLedger, isAuthenticated ? {} : "skip");
   const completeSetup = useMutation(api.ledger.completeSetup);
   const addAccount = useMutation(api.ledger.createAccount);
@@ -75,8 +77,30 @@ function LedgerWorkspace() {
   const [expenseMessage, setExpenseMessage] = useState("");
   const [expenseBusy, setExpenseBusy] = useState(false);
   const [showAccountForm, setShowAccountForm] = useState(false);
-  const expenseAttempt = useRef<{ key: string; operationId: string } | null>(null);
-  const accountAttempt = useRef<{ key: string; operationId: string } | null>(null);
+  const expenseAttempt = useRef<string | null>(null);
+  const accountAttempt = useRef<string | null>(null);
+
+  function pendingOperationId(kind: PendingOperationKind, attempt: { current: string | null }): string {
+    if (attempt.current) return attempt.current;
+    const fallbackId = crypto.randomUUID();
+    try {
+      attempt.current = getOrCreatePendingOperationId(window.localStorage, user?.id ?? "signed-in", kind, () => fallbackId);
+    } catch {
+      attempt.current = fallbackId;
+    }
+    return attempt.current;
+  }
+
+  function resolvePendingOperation(kind: PendingOperationKind, attempt: { current: string | null }): void {
+    const operationId = attempt.current;
+    if (!operationId) return;
+    try {
+      clearPendingOperationId(window.localStorage, user?.id ?? "signed-in", kind, operationId);
+    } catch {
+      // Keep the in-memory save result usable when browser storage is unavailable.
+    }
+    attempt.current = null;
+  }
 
   if (isLoading) {
     return <p className="mt-12 rounded-2xl bg-background p-6 text-sm text-muted-foreground" role="status">Connecting to your ledger…</p>;
@@ -148,16 +172,14 @@ function LedgerWorkspace() {
             <AccountForm
               busy={accountBusy}
               error={accountError}
+              defaultCurrency={ledger.profile.preferredCurrency}
               onSubmit={async (values) => {
-                const key = JSON.stringify(values);
-                if (accountAttempt.current?.key !== key) {
-                  accountAttempt.current = { key, operationId: crypto.randomUUID() };
-                }
+                const operationId = pendingOperationId("account", accountAttempt);
                 setAccountBusy(true);
                 setAccountError("");
                 try {
-                  await addAccount({ ...values, operationId: accountAttempt.current.operationId });
-                  accountAttempt.current = null;
+                  await addAccount({ ...values, operationId });
+                  resolvePendingOperation("account", accountAttempt);
                   setShowAccountForm(false);
                 } catch {
                   setAccountError("Kuwi could not confirm this account. Retry with the same details to check whether it saved.");
@@ -181,16 +203,13 @@ function LedgerWorkspace() {
           error={expenseError}
           message={expenseMessage}
           onSubmit={async (values) => {
-            const key = JSON.stringify(values);
-            if (expenseAttempt.current?.key !== key) {
-              expenseAttempt.current = { key, operationId: crypto.randomUUID() };
-            }
+            const operationId = pendingOperationId("expense", expenseAttempt);
             setExpenseBusy(true);
             setExpenseError("");
             setExpenseMessage("");
             try {
-              await createExpense({ ...values, operationId: expenseAttempt.current.operationId });
-              expenseAttempt.current = null;
+              await createExpense({ ...values, operationId });
+              resolvePendingOperation("expense", expenseAttempt);
               setExpenseMessage("Expense saved to your ledger.");
               return true;
             } catch {
@@ -249,6 +268,7 @@ function SetupForm({
 }) {
   const [preferredCurrency, setPreferredCurrency] = useState<CurrencyCode>("PHP");
   const [currencyCode, setCurrencyCode] = useState<CurrencyCode>("PHP");
+  const [accountCurrencyTouched, setAccountCurrencyTouched] = useState(false);
   const [accountType, setAccountType] = useState<AccountType>("debit");
   const [validationError, setValidationError] = useState("");
 
@@ -283,9 +303,14 @@ function SetupForm({
           <Input id="preferredName" name="preferredName" autoComplete="given-name" maxLength={80} required className={inputClass} />
         </label>
         <label className={labelClass} htmlFor="preferredCurrency">Preferred currency
-          <select id="preferredCurrency" value={preferredCurrency} onChange={(event) => setPreferredCurrency(event.target.value as CurrencyCode)} className="h-12 rounded-xl border border-input bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-ring">
+          <select id="preferredCurrency" value={preferredCurrency} onChange={(event) => {
+            const nextCurrency = event.target.value as CurrencyCode;
+            setPreferredCurrency(nextCurrency);
+            if (!accountCurrencyTouched) setCurrencyCode(nextCurrency);
+          }} className="h-12 rounded-xl border border-input bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-ring">
             {currencyOptions.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
           </select>
+          <span className="font-normal text-muted-foreground">Used as the default currency for new accounts.</span>
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={labelClass} htmlFor="accountName">First account name
@@ -299,7 +324,10 @@ function SetupForm({
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={labelClass} htmlFor="currencyCode">Account currency
-            <select id="currencyCode" value={currencyCode} onChange={(event) => setCurrencyCode(event.target.value as CurrencyCode)} className="h-12 rounded-xl border border-input bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-ring">
+            <select id="currencyCode" value={currencyCode} onChange={(event) => {
+              setCurrencyCode(event.target.value as CurrencyCode);
+              setAccountCurrencyTouched(true);
+            }} className="h-12 rounded-xl border border-input bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-ring">
               {currencyOptions.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
             </select>
           </label>
@@ -322,10 +350,12 @@ function SetupForm({
 function AccountForm({
   busy,
   error,
+  defaultCurrency,
   onSubmit,
 }: {
   busy: boolean;
   error: string;
+  defaultCurrency: CurrencyCode;
   onSubmit: (values: {
     name: string;
     accountType: AccountType;
@@ -335,7 +365,7 @@ function AccountForm({
   }) => Promise<void>;
 }) {
   const [accountType, setAccountType] = useState<AccountType>("debit");
-  const [currencyCode, setCurrencyCode] = useState<CurrencyCode>("PHP");
+  const [currencyCode, setCurrencyCode] = useState<CurrencyCode>(defaultCurrency);
   const [validationError, setValidationError] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {

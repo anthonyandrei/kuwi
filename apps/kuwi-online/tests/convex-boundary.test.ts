@@ -1,0 +1,133 @@
+import { convexTest } from "convex-test";
+import { expect, test } from "vitest";
+import { api } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { convexModules } from "./convex-test.setup";
+
+test("Convex function boundary requires sign-in for ledger reads and expense writes", async () => {
+  const t = convexTest(schema, convexModules);
+  const accountId = await t.run((ctx) => ctx.db.insert("accounts", {
+    ownerId: "user-a",
+    name: "Cash",
+    accountType: "debit",
+    currencyCode: "PHP",
+    createdAt: 1,
+  }));
+  const categoryId = await t.run((ctx) => ctx.db.insert("expenseCategories", {
+    ownerId: "user-a",
+    slug: "food",
+    label: "Food",
+    sortOrder: 0,
+  }));
+
+  await expect(t.query(api.ledger.getLedger, {})).rejects.toThrow(/Sign in to access your ledger/);
+  await expect(t.mutation(api.ledger.createExpense, {
+    operationId: "unauthenticated-expense",
+    accountId,
+    categoryId,
+    amountMinor: 100,
+    date: "2026-01-02",
+  })).rejects.toThrow(/Sign in to access your ledger/);
+});
+
+test("Convex function boundary rejects account and category references owned by another user", async () => {
+  const t = convexTest(schema, convexModules);
+  const refs = await t.run(async (ctx) => {
+    await ctx.db.insert("profiles", {
+      clerkId: "user-a",
+      preferredName: "A",
+      preferredCurrency: "PHP",
+      createdAt: 1,
+    });
+    const accountA = await ctx.db.insert("accounts", {
+      ownerId: "user-a",
+      name: "Cash",
+      accountType: "debit",
+      currencyCode: "PHP",
+      createdAt: 1,
+    });
+    const accountB = await ctx.db.insert("accounts", {
+      ownerId: "user-b",
+      name: "Other cash",
+      accountType: "debit",
+      currencyCode: "PHP",
+      createdAt: 1,
+    });
+    const categoryA = await ctx.db.insert("expenseCategories", {
+      ownerId: "user-a",
+      slug: "food",
+      label: "Food",
+      sortOrder: 0,
+    });
+    const categoryB = await ctx.db.insert("expenseCategories", {
+      ownerId: "user-b",
+      slug: "other-food",
+      label: "Other food",
+      sortOrder: 0,
+    });
+    return { accountA, accountB, categoryA, categoryB };
+  });
+  const asUserA = t.withIdentity({ subject: "user-a" });
+
+  await expect(asUserA.mutation(api.ledger.createExpense, {
+    operationId: "foreign-account",
+    accountId: refs.accountB,
+    categoryId: refs.categoryA,
+    amountMinor: 100,
+    date: "2026-01-02",
+  })).rejects.toThrow(/does not belong to this ledger/);
+  await expect(asUserA.mutation(api.ledger.createExpense, {
+    operationId: "foreign-category",
+    accountId: refs.accountA,
+    categoryId: refs.categoryB,
+    amountMinor: 100,
+    date: "2026-01-02",
+  })).rejects.toThrow(/does not belong to this ledger/);
+
+  const ledger = await asUserA.query(api.ledger.getLedger, {});
+  expect(ledger?.accounts.map((account) => account.name)).toEqual(["Cash"]);
+  expect(ledger?.expenseCategories.map((category) => category.label)).toEqual(["Food"]);
+});
+
+test("replaying one expense operation at the Convex boundary creates one record", async () => {
+  const t = convexTest(schema, convexModules);
+  const ids = await t.run(async (ctx) => {
+    await ctx.db.insert("profiles", {
+      clerkId: "user-a",
+      preferredName: "A",
+      preferredCurrency: "PHP",
+      createdAt: 1,
+    });
+    const accountId = await ctx.db.insert("accounts", {
+      ownerId: "user-a",
+      name: "Cash",
+      accountType: "debit",
+      currencyCode: "PHP",
+      createdAt: 1,
+    });
+    const categoryId = await ctx.db.insert("expenseCategories", {
+      ownerId: "user-a",
+      slug: "food",
+      label: "Food",
+      sortOrder: 0,
+    });
+    return { accountId, categoryId };
+  });
+  const asUserA = t.withIdentity({ subject: "user-a" });
+  const request = {
+    operationId: "lost-confirmation-expense",
+    ...ids,
+    amountMinor: 1234,
+    date: "2026-01-02",
+    note: "Coffee",
+  };
+
+  const first = await asUserA.mutation(api.ledger.createExpense, request);
+  const replay = await asUserA.mutation(api.ledger.createExpense, request);
+  const ledger = await asUserA.query(api.ledger.getLedger, {});
+
+  expect(first.replayed).toBe(false);
+  expect(replay.replayed).toBe(true);
+  expect(replay.expenseId).toBe(first.expenseId);
+  expect(ledger?.expenses).toHaveLength(1);
+});
