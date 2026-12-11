@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: #fcfdf9;
+  --color-foreground: #1e3326;
+  --color-input: #dce4d8;
+  --color-ring: #578264;
+  --color-primary: #235c3c;
+  --color-primary-foreground: #fff;
+  --color-destructive: #a03d2d;
+}
+
+body {
+  margin: 0;
+  background: #f4f5ee;
+  color: #1e3326;
+  font-family: system-ui, sans-serif;
+}
+
+.expense-shell {
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: 1.25rem;
+}
