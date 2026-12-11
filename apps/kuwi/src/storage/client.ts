@@ -197,6 +197,8 @@ export type CreateTransferResult = {
   ledger: TransactionLedger;
   replayed: boolean;
 };
+export type RemoveTransferInput = { operationId: string; transferId: string; currentAccountId: string };
+export type RemoveTransferResult = { accounts: Account[]; ledger: TransactionLedger; replayed: boolean };
 export type BackupCurrency = { code: string; decimal_places: number };
 export type BackupProfile = {
   id: string;
@@ -259,6 +261,7 @@ export type BackupTransfer = {
 };
 export type BackupPendingSyncOperation = { operation_id: string; request_fingerprint: string | null };
 export type BackupPendingTransferOperation = { operation_id: string; request_fingerprint: string };
+export type BackupRemovedTransfer = { transfer_id: string; operation_id: string; request_fingerprint: string; created_at: string };
 export type BackupIncomeCategory = { id: string; label: string; sort_order: number };
 export type BackupIncome = {
   id: string;
@@ -316,16 +319,18 @@ export type ProductBackupData = {
   pendingTransactionOperations: BackupPendingTransactionOperation[];
   budgets: BackupBudget[];
   pendingBudgetOperations: BackupPendingBudgetOperation[];
+  removedTransfers: BackupRemovedTransfer[];
 };
 export type ProductBackup = {
   format: "kuwi.backup";
   version: 1;
-  schemaVersion: 10;
+  schemaVersion: 11;
   exportedAt: string;
   integrity: { algorithm: "SHA-256"; digest: string };
   data: ProductBackupData;
 };
-export type BackupReview = { exportedAt: string; accountCount: number };
+export type BackupRecordCounts = { accounts: number; expenses: number; incomes: number; transfers: number; budgets: number };
+export type BackupReview = { exportedAt: string; currentLedger: BackupRecordCounts; backupLedger: BackupRecordCounts };
 
 export type DatabaseResult =
   | Setup
@@ -336,6 +341,7 @@ export type DatabaseResult =
   | CreateTransactionResult
   | CreateExpenseResult
   | CreateTransferResult
+  | RemoveTransferResult
   | BudgetState
   | SaveBudgetResult
   | ProductBackup
@@ -352,6 +358,7 @@ type DatabaseCommand =
   | "createExpense"
   | "createIncome"
   | "createTransfer"
+  | "removeTransfer"
   | "updateTransaction"
   | "deleteTransaction"
   | "budgetState"
@@ -368,6 +375,7 @@ const writeTimeoutMessages: Partial<Record<DatabaseCommand, string>> = {
   createExpense: "Save confirmation timed out. Retry to check whether your expense was saved.",
   createIncome: "Save confirmation timed out. Retry to check whether your income was saved.",
   createTransfer: "Save confirmation timed out. Retry to check whether your transfer was saved.",
+  removeTransfer: "Removal confirmation timed out. Retry to check whether the transfer and its fee were removed.",
   updateTransaction: "Save confirmation timed out. Reopen transaction history before retrying this change.",
   deleteTransaction: "Save confirmation timed out. Reopen transaction history before retrying this change.",
   saveBudget: "Save confirmation timed out. Retry the budget change to check whether it was saved.",
@@ -426,7 +434,7 @@ export function database<T extends DatabaseResult = DatabaseResult>(
   }
   return new Promise((resolve, reject) => {
     const id = ++sequence;
-    const isWrite = command === "complete" || command === "createExpense" || command === "createIncome" || command === "createTransfer" || command === "updateTransaction" || command === "deleteTransaction" || command === "saveBudget" || command === "saveMonthlyCycleStartDay" || command === "restoreBackup" || command.startsWith("account.");
+    const isWrite = command === "complete" || command === "createExpense" || command === "createIncome" || command === "createTransfer" || command === "removeTransfer" || command === "updateTransaction" || command === "deleteTransaction" || command === "saveBudget" || command === "saveMonthlyCycleStartDay" || command === "restoreBackup" || command.startsWith("account.");
     const timer = setTimeout(
       () =>
         stopWorker(

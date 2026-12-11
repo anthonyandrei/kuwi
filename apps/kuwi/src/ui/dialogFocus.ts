@@ -28,6 +28,13 @@ export function useDialogFocus(open: boolean, dialogId: string, onDismiss: () =>
     returnFocus.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
+    const background = document.getElementById("root");
+    const wasInert = background?.inert ?? false;
+    const previousAriaHidden = background?.getAttribute("aria-hidden") ?? null;
+    if (background) {
+      background.inert = true;
+      background.setAttribute("aria-hidden", "true");
+    }
     const frame = requestAnimationFrame(() => {
       const dialog = document.getElementById(dialogId);
       const first = dialog?.querySelector<HTMLElement>(
@@ -76,6 +83,11 @@ export function useDialogFocus(open: boolean, dialogId: string, onDismiss: () =>
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", keepFocusInDialog, true);
+      if (background) {
+        background.inert = wasInert;
+        if (previousAriaHidden === null) background.removeAttribute("aria-hidden");
+        else background.setAttribute("aria-hidden", previousAriaHidden);
+      }
     };
   }, [open, dialogId]);
 }

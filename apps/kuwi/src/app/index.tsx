@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createElement, useCallback, useEffect, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Modal,
@@ -182,6 +182,7 @@ export default function Home() {
   const [step, setStep] = useState(0),
     [error, setError] = useState(""),
     [saving, setSaving] = useState(false);
+  const [openDiagnostic, setOpenDiagnostic] = useState("");
   const [accountForm, setAccountForm] = useState<AccountForm | null>(null);
   const [accountFieldError, setAccountFieldError] = useState<{
     field: "name" | "balance" | "limit";
@@ -312,10 +313,13 @@ export default function Home() {
       .then(
         (state) => {
           setSaved(state as Setup | null);
+          setError("");
+          setOpenDiagnostic("");
           setPhase("ready");
         },
         (failure: Error) => {
           setError(userFacingFailure(failure, "open"));
+          setOpenDiagnostic(failure instanceof Error ? failure.message : String(failure));
           setPhase("error");
         },
       );
@@ -911,6 +915,28 @@ export default function Home() {
     setSavedActivity(null);
     void openAccountWorkspace(account, "history", transactionId);
   }
+  async function openPlannedLog(accountId: string, transactionId: string) {
+    const account = saved?.accounts.find((item) => item.id === accountId);
+    if (!account) return;
+    setError("");
+    setSavedActivity(null);
+    setQuickEntry(false);
+    setSelectedAccount(account);
+    setHistoryReturnRoute({ view: "activity" });
+    try {
+      const ledger = await database<TransactionLedger>("ledger", { accountId: account.id });
+      const transaction = ledger.transactions.find((item) => item.id === transactionId);
+      if (!transaction?.planned) {
+        setError("This entry is no longer planned. Refresh Activity and try again.");
+        return;
+      }
+      setTransactionLedger(ledger);
+      setTransactionMode("history");
+      pushView("history", account.id, "activity-log", `${transaction.kind}:${transaction.id}`);
+    } catch (failure) {
+      setError(userFacingFailure(failure, "open"));
+    }
+  }
   async function openQuickEntry() {
     const account = routeView === "account" && selectedAccount
       ? selectedAccount
@@ -955,7 +981,7 @@ export default function Home() {
         }}
       >
         <View style={[s.shell, screenWidth >= 768 && s.shellWide, mainWorkspace && screenWidth >= 1040 && s.shellDashboard]}>
-        {error && !accountForm && !backupCandidate && !dataManagementOpen ? (
+        {error && phase !== "error" && !accountForm && !backupCandidate && !dataManagementOpen ? (
           <Text accessibilityRole="alert" style={s.error}>
             {error}
           </Text>
@@ -1028,18 +1054,20 @@ export default function Home() {
         ) : phase === "error" ? (
           <View style={s.content}>
             <Text style={s.title}>Unable to open your data</Text>
-            <Text style={s.copy}>
-              Your existing storage stays on this device.
-            </Text>
+            <Text accessibilityRole="alert" style={s.copy}>{error || "Kuwi could not open your saved data."}</Text>
+            {openDiagnostic ? createElement("details", { style: { color: ink } },
+              createElement("summary", { style: { minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer" } }, "Technical details"),
+              createElement("pre", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12 } }, openDiagnostic),
+            ) : null}
             {button("Retry opening", () => {
               setPhase("loading");
               setError("");
+              setOpenDiagnostic("");
               void load();
             })}
           </View>
         ) : saved ? (
           <View style={s.content}>
-            {!mainWorkspace && !dockedForm ? <Text style={s.title}>Welcome, {saved.preferred_name}.</Text> : null}
             {budgetOpen && budgetState && routeView === "budgets" ? (
               <BudgetWorkspace
                 initialState={budgetState}
@@ -1079,6 +1107,7 @@ export default function Home() {
                 quickEntry={quickEntry}
                 activeRoute={routeView}
                 activeTransactionId={activeRoute.transactionId}
+                confirmPlannedLog={activeRoute.mode === "activity-log"}
                 editReturnLabel={directActivityEdit ? "Back to Activity" : undefined}
                 onOpenTransfer={quickEntry && eligibleTransferSources.length ? (accountId) => {
                   const source = eligibleTransferSources.find(({ id }) => id === accountId) ?? eligibleTransferSources[0];
@@ -1088,6 +1117,14 @@ export default function Home() {
                   setTransferOpen(true);
                   pushView("transfer", source.id, "quick");
                 } : undefined}
+                onCorrectTransfer={(accountId) => {
+                  const source = eligibleTransferSources.find(({ id }) => id === accountId);
+                  if (!source) return;
+                  setQuickTransferReturnAccount(undefined);
+                  setSelectedAccount(source);
+                  setTransferOpen(true);
+                  pushView("transfer", source.id, "wallet");
+                }}
                 balancesHidden={balancesHidden}
                 historyBackLabel={historyReturnRoute.view === "activity"
                   ? "Back to all activity"
@@ -1141,7 +1178,18 @@ export default function Home() {
                 {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
                 <Text style={s.label}>{backupCandidate.name}</Text>
                 <Text style={s.note}>Exported {new Date(backupCandidate.details.exportedAt).toLocaleString()}</Text>
-                <Text style={s.note}>Accounts in backup: {backupCandidate.details.accountCount}</Text>
+                <Text accessibilityRole="header" aria-level={2} style={s.label}>Records to replace</Text>
+                {([
+                  ["Accounts", "accounts"],
+                  ["Expenses", "expenses"],
+                  ["Income", "incomes"],
+                  ["Transfers", "transfers"],
+                  ["Budgets", "budgets"],
+                ] as const).map(([label, key]) => (
+                  <Text key={key} style={s.note}>
+                    {label}: {backupCandidate.details.currentLedger[key]} current → {backupCandidate.details.backupLedger[key]} in backup
+                  </Text>
+                ))}
                 <Text style={s.warning}>Replacing local data will replace the accounts, activity, transfers, and budgets saved in this browser.</Text>
                 {button(saving ? "Exporting…" : "Export current backup", () => void exportBackup(), saving, "secondary")}
                 {button("Replace local data", () => setRestoreConfirming(true), saving)}
@@ -1163,7 +1211,10 @@ export default function Home() {
                   <Text accessibilityRole="header" nativeID="route-heading" style={s.sectionTitle}>Data &amp; recovery</Text>
                 </View>
                 {error ? <Text accessibilityRole="alert" style={s.error}>{error}</Text> : null}
-                <Text style={s.note}>Export a backup or review one before replacing local data.</Text>
+                <Text style={s.note}>Safari and the Home Screen app keep separate ledgers.</Text>
+                <Text style={s.note}>1. Export a backup from this container.</Text>
+                <Text style={s.note}>2. Open Kuwi in the other container.</Text>
+                <Text style={s.note}>3. Restore the backup there and compare its record counts before replacing local data.</Text>
                 {button(saving ? "Exporting…" : "Export backup", () => void exportBackup(), saving)}
                 {button(saving ? "Checking…" : "Restore backup", chooseBackupFile, saving, "secondary")}
               </View>
@@ -1212,6 +1263,13 @@ export default function Home() {
                         </Pressable>
                       ))}
                     </View>
+                    <Text style={s.note}>
+                      {accountType === "debit"
+                        ? "Debit wallets hold money you can spend or move. They can receive income and transfers."
+                        : accountType === "assets"
+                          ? "Assets track value such as investments. They can receive expenses and transfers, but not income."
+                          : "Credit wallets track what you owe. Income lowers the amount owed; transfers can add to it up to the credit limit."}
+                    </Text>
                   </>
                 ) : null}
                 <Text style={s.label}>Currency</Text>
@@ -1322,6 +1380,7 @@ export default function Home() {
                   setTransactionLedger(null);
                   pushView("transaction-edit", accountId, "activity", transactionId);
                 }}
+                onLog={(accountId, transactionId) => void openPlannedLog(accountId, transactionId)}
               />
             ) : <Text accessibilityRole="status" style={s.copy}>Loading your activity…</Text>
             : routeView === "account" && selectedAccount ? (
@@ -1333,6 +1392,9 @@ export default function Home() {
                 <Text style={s.note}>
                   {selectedAccount.type === "assets" ? "Assets" : selectedAccount.type === "credit" ? "Credit" : "Debit"} account
                 </Text>
+                {selectedAccount.type === "assets" ? (
+                  <Text style={s.note}>Assets wallets cannot receive income. Choose a Debit or Credit wallet when logging income.</Text>
+                ) : null}
                 <Text style={s.label}>Balance</Text>
                 <Text accessibilityLabel={balancesHidden ? "Balance hidden" : undefined} style={s.accountBalance}>
                   {balancesHidden ? "••••••" : formatMoney(selectedAccount.balance_minor, selectedAccount.currency_code)}

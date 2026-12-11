@@ -83,7 +83,7 @@ export function TransferWorkspace({
   const selectedDestination = destinations.find((item) => item.id === toAccountId) ?? (destinations.length === 1 ? destinations[0] : undefined);
   const [amount, setAmount] = useState(savedDraft?.amount ?? "");
   const [receivedAmount, setReceivedAmount] = useState(savedDraft?.receivedAmount ?? "");
-  const [exchangeRate, setExchangeRate] = useState(savedDraft?.exchangeRate ?? "1");
+  const [exchangeRate, setExchangeRate] = useState(savedDraft?.exchangeRate ?? "");
   const [conversionMode, setConversionMode] = useState<"rate" | "received">(savedDraft?.conversionMode ?? "rate");
   const [fee, setFee] = useState(savedDraft?.fee ?? "");
   const [note, setNote] = useState(savedDraft?.note ?? "");
@@ -249,7 +249,7 @@ export function TransferWorkspace({
         setFromAccountId(event.currentTarget.value);
         setToAccountId("");
         setReceivedAmount("");
-        setExchangeRate("1");
+        setExchangeRate("");
         setConversionMode("rate");
       },
       style: selectStyle,
@@ -264,7 +264,7 @@ export function TransferWorkspace({
       onChange: (event: { currentTarget: { value: string } }) => {
         setToAccountId(event.currentTarget.value);
         setReceivedAmount("");
-        setExchangeRate("1");
+        setExchangeRate("");
         setConversionMode("rate");
       },
       style: selectStyle,
@@ -273,20 +273,21 @@ export function TransferWorkspace({
     ...destinations.map((item) => createElement("option", { key: item.id, value: item.id }, item.name)),
   );
   const sourceAmountLabel = sourceAmountMinor === null ? "Enter a valid source amount." :
-    `Source amount: ${formatMoney(sourceAmountMinor, sourceCurrency, sourceDigits)}`;
+    `Source amount: ${formatMoney(sourceAmountMinor, sourceCurrency, sourceDigits)} ${sourceCurrency}`;
   const receivedAmountLabel = receivedAmountMinor === null ? "Enter a rate or received amount." :
-    `Received amount: ${formatMoney(receivedAmountMinor, destinationCurrency, destinationDigits)}`;
+    `Received amount: ${formatMoney(receivedAmountMinor, destinationCurrency, destinationDigits)} ${destinationCurrency}`;
   const totalDeductionMinor = sourceAmountMinor !== null && feeMinorForSummary !== null
     ? sourceAmountMinor + feeMinorForSummary
     : null;
   const isDirty = fromAccountId !== initialAccount.id || toAccountId !== "" || amount !== "" ||
-    receivedAmount !== "" || exchangeRate !== "1" || conversionMode !== "rate" || fee !== "" || note !== "" || date !== initialDate;
+    receivedAmount !== "" || exchangeRate !== "" || conversionMode !== "rate" || fee !== "" || note !== "" || date !== initialDate;
+  const futureDated = date > getLocalDate();
 
   function cancelTransfer() {
     transferDrafts.delete(draftKey);
     setAmount("");
     setReceivedAmount("");
-    setExchangeRate("1");
+    setExchangeRate("");
     setFee("");
     setNote("");
     setDate(getLocalDate());
@@ -298,7 +299,7 @@ export function TransferWorkspace({
   return (
     <View style={styles.content}>
       <FormHeader title="Transfer between accounts" dirty={isDirty} onClose={cancelTransfer} disabled={saving} />
-      {!sameCurrency ? <Text style={styles.copy}>Enter the exchange rate or the amount received.</Text> : null}
+      {!sameCurrency ? <Text style={styles.copy}>Enter the exchange rate or amount received for {sourceCurrency} to {destinationCurrency}. Both accounts must use an explicit conversion before you can save.</Text> : null}
       {selectedSource ? (
         <View style={styles.available}>
           <Text style={styles.label}>{selectedSource.type === "credit" ? "Available credit" : "Available balance"}</Text>
@@ -344,7 +345,7 @@ export function TransferWorkspace({
               if (fieldError?.field === "rate") setFieldError(null);
             }}
             keyboardType="decimal-pad"
-            placeholder="1"
+            placeholder="Enter rate"
             style={styles.input}
           />
           {fieldError?.field === "rate" ? <Text accessibilityRole="alert" style={styles.error}>{fieldError.message}</Text> : null}
@@ -365,20 +366,6 @@ export function TransferWorkspace({
           {fieldError?.field === "received" ? <Text accessibilityRole="alert" style={styles.error}>{fieldError.message}</Text> : null}
         </>
       ) : null}
-      <View accessibilityLabel="Transfer summary" style={styles.summary}>
-        {selectedSource && selectedDestination ? <Text style={styles.label}>{selectedSource.name} to {selectedDestination.name}</Text> : null}
-        <Text style={styles.summaryText}>{sourceAmountLabel}</Text>
-        {!sameCurrency ? <Text style={styles.summaryText}>{receivedAmountLabel}</Text> : null}
-        {!sameCurrency && effectiveRate !== null ? (
-          <Text style={styles.summaryText}>Rate: 1 {sourceCurrency} = {effectiveRate.toString()} {destinationCurrency}</Text>
-        ) : null}
-        <Text style={styles.summaryText}>
-          {feeMinorForSummary === 0 ? "No fee" : feeMinorForSummary === null ? "Enter a valid fee." : `Fee ${formatMoney(feeMinorForSummary, sourceCurrency, sourceDigits)} ${sourceCurrency}`}
-        </Text>
-        {feeMinorForSummary ? <Text style={styles.summaryText}>
-          Total deducted {totalDeductionMinor === null ? "pending valid amount" : formatMoney(totalDeductionMinor, sourceCurrency, sourceDigits)}
-        </Text> : null}
-      </View>
       <Text style={styles.label}>Fee ({sourceCurrency}, optional)</Text>
       <TextInput
         accessibilityLabel="Transfer fee (optional)"
@@ -391,6 +378,7 @@ export function TransferWorkspace({
       />
       {fieldError?.field === "fee" ? <Text accessibilityRole="alert" style={styles.error}>{fieldError.message}</Text> : null}
       <Text style={styles.label}>Date</Text>
+      <Text style={styles.hint}>Transfers change both balances as soon as you save, even when the date is in the future. The linked fee is recorded now too.</Text>
       {createElement("input", {
         "aria-label": "Transfer date",
         "aria-describedby": fieldError?.field === "date" ? "transfer-date-error" : undefined,
@@ -409,7 +397,22 @@ export function TransferWorkspace({
         placeholder="Optional note"
         style={styles.input}
       />
+      <View accessibilityLabel="Transfer summary" style={styles.summary}>
+        {selectedSource && selectedDestination ? <Text style={styles.label}>{selectedSource.name} to {selectedDestination.name}</Text> : null}
+        <Text style={styles.summaryText}>{sourceAmountLabel}</Text>
+        {!sameCurrency ? <Text style={styles.summaryText}>{receivedAmountLabel}</Text> : null}
+        {!sameCurrency && effectiveRate !== null ? (
+          <Text style={styles.summaryText}>Rate: 1 {sourceCurrency} = {effectiveRate.toString()} {destinationCurrency}</Text>
+        ) : null}
+        <Text style={styles.summaryText}>
+          {feeMinorForSummary === 0 ? "No fee" : feeMinorForSummary === null ? "Enter a valid fee." : `Fee ${formatMoney(feeMinorForSummary, sourceCurrency, sourceDigits)} ${sourceCurrency}`}
+        </Text>
+        <Text style={styles.summaryText}>
+          Total deducted in {sourceCurrency}: {totalDeductionMinor === null ? "pending valid amount" : formatMoney(totalDeductionMinor, sourceCurrency, sourceDigits)}
+        </Text>
+      </View>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+      {futureDated ? <Text style={styles.hint}>Saving now moves {sourceCurrency} out and {destinationCurrency} in immediately. The fee is deducted now.</Text> : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={saving ? "Saving…" : "Save transfer"}
@@ -422,7 +425,6 @@ export function TransferWorkspace({
         <Text style={styles.saveText}>{saving ? "Saving…" : "Save transfer"}</Text>
         {!saving ? <Text nativeID="entry-keyboard-shortcut" style={styles.saveShortcut}>Ctrl or ⌘ + Enter</Text> : null}
       </Pressable>
-      <Text style={styles.hint}>The transfer takes effect immediately, including for a future date. Fees are recorded as expenses in {sourceCurrency}.</Text>
     </View>
   );
 }

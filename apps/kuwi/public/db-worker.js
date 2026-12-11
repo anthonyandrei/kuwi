@@ -370,9 +370,22 @@ function migrateFinalReviewStorage() {
   });
 }
 
+/** Keep transfer-removal receipts after deleting the transfer and linked fee. */
+function migrateTransferRemovals() {
+  transaction(() => {
+    db.exec(`CREATE TABLE removed_transfers(
+      transfer_id TEXT PRIMARY KEY NOT NULL,
+      operation_id TEXT UNIQUE NOT NULL,
+      request_fingerprint TEXT NOT NULL CHECK(length(request_fingerprint)=64),
+      created_at TEXT NOT NULL
+    ) STRICT`);
+    db.exec("PRAGMA user_version=11");
+  });
+}
+
 /**
  * Own the OPFS database lock for the connection lifetime and initialize SQLite.
- * Fresh stores are upgraded through v10. Migrations reconcile the
+ * Fresh stores are upgraded through v11. Migrations reconcile the
  * two populated v8 layouts before enabling reads and writes. A failed step
  * leaves its starting schema and records available for a later retry.
  * @returns {Promise<void>} Resolves after SQLite opens and migrations finish;
@@ -447,10 +460,11 @@ async function open() {
           } else if (version === 7) {
             migrateTransferCurrencies();
             migrateBudgets();
-          } else if (version !== 8 && version !== 9 && version !== 10)
+          } else if (version !== 8 && version !== 9 && version !== 10 && version !== 11)
             throw Error("Unsupported database version. Existing data has been preserved.");
           if (db.selectValue("PRAGMA user_version") === 8) migratePlannedTransactions();
           if (db.selectValue("PRAGMA user_version") === 9) migrateFinalReviewStorage();
+          if (db.selectValue("PRAGMA user_version") === 10) migrateTransferRemovals();
           const lifetime = new Promise((done) => { release = done; });
           resolve();
           await lifetime;
@@ -781,7 +795,7 @@ async function saveBudget(args) {
 
 const backupFormat = "kuwi.backup";
 const backupVersion = 1;
-const backupSchemaVersion = 10;
+const backupSchemaVersion = 11;
 const legacyBackupSchemaVersion = 3;
 const previousBackupSchemaVersion = 4;
 const transactionBackupSchemaVersion = 5;
@@ -863,6 +877,7 @@ async function createBackup() {
     pendingTransactionOperations: rows("SELECT operation_id, transaction_kind, transaction_id, operation_type, request_fingerprint, created_at FROM pending_transaction_operations ORDER BY operation_id"),
     budgets: rows("SELECT category_id, amount_milli, type, percentage_basis_points, interval, rollover_enabled, rollover_started_at, biweekly_start_date, biweekly_end_date FROM budgets ORDER BY category_id"),
     pendingBudgetOperations: rows("SELECT operation_id, category_id, operation_type, request_fingerprint, created_at FROM pending_budget_operations ORDER BY operation_id"),
+    removedTransfers: rows("SELECT transfer_id, operation_id, request_fingerprint, created_at FROM removed_transfers ORDER BY transfer_id"),
   };
   const body = { format: backupFormat, version: backupVersion, schemaVersion: backupSchemaVersion, data };
   return {
@@ -1016,21 +1031,22 @@ async function validateBackup(backup) {
   const v6Relations = combinedTransactionRelations;
   const currentRelations = [...v6Relations, "budgets", "pendingBudgetOperations"];
   const currentRelations10 = currentRelations;
+  const currentRelations11 = [...currentRelations, "removedTransfers"];
   const relationKeys = data && typeof data === "object" && !Array.isArray(data)
     ? Object.keys(data).sort().join("\0")
     : "";
   const keysFor = (relations) => [...relations].sort().join("\0");
-  const hasBudgetRelations = [7, 8, 9, 10].includes(backup.schemaVersion) &&
-    [currentRelations, currentRelations10].some((relations) => relationKeys === keysFor(relations));
-  const hasIncomeRelations = [incomeRelations, combinedRelations, incomeTransactionRelations, combinedTransactionRelations, currentRelations]
+  const hasBudgetRelations = [7, 8, 9, 10, 11].includes(backup.schemaVersion) &&
+    [currentRelations, currentRelations10, currentRelations11].some((relations) => relationKeys === keysFor(relations));
+  const hasIncomeRelations = [incomeRelations, combinedRelations, incomeTransactionRelations, combinedTransactionRelations, currentRelations, currentRelations11]
     .some((relations) => relationKeys === keysFor(relations));
-  const hasTransferRelations = [transferRelations, combinedRelations, transferTransactionRelations, combinedTransactionRelations, currentRelations]
+  const hasTransferRelations = [transferRelations, combinedRelations, transferTransactionRelations, combinedTransactionRelations, currentRelations, currentRelations11]
     .some((relations) => relationKeys === keysFor(relations));
-  const hasTransactionOperations = [incomeTransactionRelations, transferTransactionRelations, combinedTransactionRelations, currentRelations]
+  const hasTransactionOperations = [incomeTransactionRelations, transferTransactionRelations, combinedTransactionRelations, currentRelations, currentRelations11]
     .some((relations) => relationKeys === keysFor(relations));
   const transferRows = data?.transfers;
   // Two independent v8 branches reused a schema number; populated rows distinguish their layouts.
-  const hasCurrencyAwareTransfers = backup.schemaVersion === 9 || backup.schemaVersion === 10 ||
+  const hasCurrencyAwareTransfers = backup.schemaVersion === 9 || backup.schemaVersion === 10 || backup.schemaVersion === 11 ||
     ((backup.schemaVersion === 8 || (backup.schemaVersion === 7 && !hasBudgetRelations)) &&
       Array.isArray(transferRows) && transferRows.some((row) =>
         Object.hasOwn(row ?? {}, "received_amount_minor") || Object.hasOwn(row ?? {}, "exchange_rate")));
@@ -1042,10 +1058,11 @@ async function validateBackup(backup) {
    */
   const plannedFields = (rowsToInspect, field) => Array.isArray(rowsToInspect) &&
     rowsToInspect.some((row) => Object.hasOwn(row ?? {}, field));
-  const hasPlannedRelations = backup.schemaVersion === 9 || backup.schemaVersion === 10 ||
+  const hasPlannedRelations = backup.schemaVersion === 9 || backup.schemaVersion === 10 || backup.schemaVersion === 11 ||
     (backup.schemaVersion === 8 && (plannedFields(data?.expenses, "planned_amount_minor") ||
       plannedFields(data?.incomes, "planned_amount_minor")));
-  const hasCreateReceipts = backup.schemaVersion === 10;
+  const hasCreateReceipts = backup.schemaVersion === 10 || backup.schemaVersion === 11;
+  const hasRemovalState = backup.schemaVersion === 11;
   const supportedRelations = backup.schemaVersion === legacyBackupSchemaVersion
     ? [legacyRelations]
     : backup.schemaVersion === previousBackupSchemaVersion
@@ -1056,8 +1073,10 @@ async function validateBackup(backup) {
           ? [v6Relations]
           : backup.schemaVersion === 7
             ? [combinedTransactionRelations, currentRelations]
-            : backup.schemaVersion === 8 || backup.schemaVersion === 9 || backup.schemaVersion === 10
+          : backup.schemaVersion === 8 || backup.schemaVersion === 9 || backup.schemaVersion === 10
               ? [currentRelations]
+              : backup.schemaVersion === 11
+                ? [currentRelations11]
               : [currentRelations];
   if (!data || typeof data !== "object" || Array.isArray(data) ||
     !supportedRelations.some((relations) => relationKeys === keysFor(relations)))
@@ -1086,6 +1105,9 @@ async function validateBackup(backup) {
     : [];
   const pendingTransfers = hasTransferRelations
     ? requireRows(data, "pendingTransferOperations", ["operation_id", "request_fingerprint"])
+    : [];
+  const removedTransfers = hasRemovalState
+    ? requireRows(data, "removedTransfers", ["transfer_id", "operation_id", "request_fingerprint", "created_at"])
     : [];
   const incomeCategories = hasIncomeRelations
     ? requireRows(data, "incomeCategories", ["id", "label", "sort_order"])
@@ -1270,6 +1292,14 @@ async function validateBackup(backup) {
     if (!/^[a-f0-9]{64}$/.test(pending.request_fingerprint))
       throw Error("Backup data constraints failed: a pending transfer operation is invalid.");
   }
+  requireUnique(removedTransfers, "transfer_id", "removedTransfers");
+  requireUnique(removedTransfers, "operation_id", "removedTransfers");
+  for (const removed of removedTransfers) {
+    requireText(removed.operation_id, "removedTransfers.operation_id");
+    if (transferIds.has(removed.transfer_id) || !/^[a-f0-9]{64}$/.test(removed.request_fingerprint))
+      throw Error("Backup data constraints failed: a removed transfer receipt is invalid.");
+    requireTimestamp(removed.created_at, "removedTransfers.created_at");
+  }
   const linkedFees = new Set();
   for (const expense of expenses) {
     if (expense.transfer_id == null) continue;
@@ -1358,6 +1388,7 @@ async function validateBackup(backup) {
     pendingTransactionOperations,
     budgets,
     pendingBudgetOperations,
+    removedTransfers,
   };
 }
 
@@ -1371,6 +1402,7 @@ function replaceBackupData(data) {
     db.exec(`
       DELETE FROM pending_budget_operations;
       DELETE FROM budgets;
+      DELETE FROM removed_transfers;
       DELETE FROM pending_transfer_operations;
       DELETE FROM pending_transaction_operations;
       DELETE FROM pending_income_sync_operations;
@@ -1413,6 +1445,7 @@ function replaceBackupData(data) {
     insertRows("pending_income_sync_operations", ["operation_id", "request_fingerprint"], data.pendingIncomeSyncOperations);
     insertRows("pending_transfer_operations", ["operation_id", "request_fingerprint"], data.pendingTransferOperations);
     insertRows("pending_transaction_operations", ["operation_id", "transaction_kind", "transaction_id", "operation_type", "request_fingerprint", "created_at"], data.pendingTransactionOperations);
+    insertRows("removed_transfers", ["transfer_id", "operation_id", "request_fingerprint", "created_at"], data.removedTransfers);
   });
 }
 
@@ -1433,10 +1466,24 @@ async function restoreBackup(backup) {
  * @throws {Error} The candidate fails the same checks required for restoration.
  */
 async function inspectBackup(backup) {
-  await validateBackup(backup);
+  const data = await validateBackup(backup);
+  const count = (table) => Number(db.selectValue(`SELECT COUNT(*) FROM ${table}`));
   return {
     exportedAt: backup.exportedAt,
-    accountCount: backup.data.accounts.length,
+    currentLedger: {
+      accounts: count("accounts"),
+      expenses: count("expenses"),
+      incomes: count("incomes"),
+      transfers: count("transfers"),
+      budgets: count("budgets"),
+    },
+    backupLedger: {
+      accounts: data.accounts.length,
+      expenses: data.expenses.length,
+      incomes: data.incomes.length,
+      transfers: data.transfers.length,
+      budgets: data.budgets.length,
+    },
   };
 }
 
@@ -1734,6 +1781,8 @@ async function createTransfer(args) {
   const legacyFingerprint = await requestFingerprint({ fromAccountId, toAccountId, amountMinor, feeMinor, date, note });
   let replayed = false;
   transaction(() => {
+    if (rows("SELECT transfer_id FROM removed_transfers WHERE transfer_id=?", [operationId])[0])
+      throw Error("This transfer was removed. Record the replacement as a new transfer.");
     const prior = rows(
       "SELECT request_fingerprint FROM pending_transfer_operations WHERE operation_id=?",
       [operationId],
@@ -1789,6 +1838,47 @@ async function createTransfer(args) {
     });
   });
   return { accounts: accountList(), ledger: readLedger(fromAccountId), replayed };
+}
+
+/** Remove a transfer, its linked fee, and all balance effects in one retryable write. */
+async function removeTransfer(args) {
+  const operationId = typeof args.operationId === "string" ? args.operationId.trim() : "";
+  const transferId = typeof args.transferId === "string" ? args.transferId.trim() : "";
+  const currentAccountId = typeof args.currentAccountId === "string" ? args.currentAccountId.trim() : "";
+  if (!operationId || !transferId || !currentAccountId)
+    throw Error("Choose a transfer to remove.");
+  const fingerprint = await requestFingerprint({ transferId });
+  let replayed = false;
+  let ledgerAccountId = currentAccountId;
+  transaction(() => {
+    const removed = rows(
+      "SELECT operation_id, request_fingerprint FROM removed_transfers WHERE transfer_id=?",
+      [transferId],
+    )[0];
+    if (removed) {
+      if (removed.operation_id !== operationId || removed.request_fingerprint !== fingerprint)
+        throw Error("This transfer has already been removed.");
+      replayed = true;
+      return;
+    }
+    const transfer = rows(
+      "SELECT t.id,t.from_account_id,t.to_account_id,t.date FROM transfers t WHERE t.id=?",
+      [transferId],
+    )[0];
+    if (!transfer) throw Error("This transfer is no longer available.");
+    if (![transfer.from_account_id, transfer.to_account_id].includes(currentAccountId))
+      throw Error("Open one of this transfer's accounts to remove it.");
+    ledgerAccountId = currentAccountId;
+    db.exec({
+      sql: "INSERT INTO removed_transfers(transfer_id,operation_id,request_fingerprint,created_at) VALUES(?,?,?,?)",
+      bind: [transferId, operationId, fingerprint, new Date().toISOString()],
+    });
+    db.exec({ sql: "DELETE FROM pending_sync_operations WHERE operation_id=?", bind: [`fee:${transferId}`] });
+    db.exec({ sql: "DELETE FROM expenses WHERE transfer_id=?", bind: [transferId] });
+    db.exec({ sql: "DELETE FROM pending_transfer_operations WHERE operation_id=?", bind: [transferId] });
+    db.exec({ sql: "DELETE FROM transfers WHERE id=?", bind: [transferId] });
+  });
+  return { accounts: accountList(), ledger: readLedger(ledgerAccountId), replayed };
 }
 
 /**
@@ -2147,6 +2237,7 @@ async function dispatch({ id, command, args = {} }) {
     else if (command === "createExpense") result = createExpense(args);
     else if (command === "createIncome") result = createIncome(args);
     else if (command === "createTransfer") result = await createTransfer(args);
+    else if (command === "removeTransfer") result = await removeTransfer(args);
     else if (command === "updateTransaction") result = await updateTransaction(args);
     else if (command === "deleteTransaction") result = await deleteTransaction(args);
     else if (command === "complete") result = await complete(args);

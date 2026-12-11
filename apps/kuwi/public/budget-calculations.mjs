@@ -269,7 +269,7 @@ export function calculateBudgetProgress({
       : configuredAmount;
   const remaining = limit - expensesInPeriod;
   const progressPercent = limit > 0
-    ? Math.min(100, (expensesInPeriod / limit) * 100)
+    ? (expensesInPeriod / limit) * 100
     : expensesInPeriod > 0 ? 100 : 0;
   return {
     period,

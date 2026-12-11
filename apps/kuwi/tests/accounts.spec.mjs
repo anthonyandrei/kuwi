@@ -173,6 +173,20 @@ const test = base.extend({
           '    if (command === "createTransfer" && !self.__transferReplyDropped) { self.__transferReplyDropped = true; self.postMessage({ id, error: "Simulated lost transfer reply" }); } else self.postMessage({ id, result });',
         );
       }
+      if (storageFault.current === "removeTransferAtomicity") {
+        storageFault.current = null;
+        return source.replace(
+          '    db.exec({ sql: "DELETE FROM expenses WHERE transfer_id=?", bind: [transferId] });',
+          '    if (!self.__removeTransferFailed) { self.__removeTransferFailed = true; throw Error("Simulated transfer removal failure"); }\n    db.exec({ sql: "DELETE FROM expenses WHERE transfer_id=?", bind: [transferId] });',
+        );
+      }
+      if (storageFault.current === "removeTransferReply") {
+        storageFault.current = null;
+        return source.replace(
+          "    self.postMessage({ id, result });",
+          '    if (command === "removeTransfer" && !self.__removeTransferReplyDropped) { self.__removeTransferReplyDropped = true; self.postMessage({ id, error: "Simulated lost transfer removal reply" }); } else self.postMessage({ id, result });',
+        );
+      }
       if (storageFault.current === "accountReply") {
         storageFault.current = null;
         return source.replace(
@@ -494,7 +508,7 @@ test("a legacy expense and backup survive the shell update", async ({
     const currentDownload = await currentDownloadPromise;
     const currentBackup = JSON.parse(readFileSync(await currentDownload.path(), "utf8"));
     expect(currentBackup).toMatchObject({
-      schemaVersion: 10,
+      schemaVersion: 11,
       data: {
         expenses: expect.arrayContaining([expect.objectContaining({ transfer_id: expect.any(String) })]),
         transfers: [expect.objectContaining({ fee_amount_minor: 456, note: "Updated schema transfer" })],
@@ -772,7 +786,7 @@ test("expense and income edits move effects between accounts and deletions prese
   await page.getByRole("button", { name: "Export backup" }).click();
   const download = await downloadPromise;
   const backup = JSON.parse(readFileSync(await download.path(), "utf8"));
-  expect(backup.schemaVersion).toBe(10);
+  expect(backup.schemaVersion).toBe(11);
   expect(backup.data.expenses).toHaveLength(1);
   expect(backup.data.expenses[0].note).toBe("Rent");
   expect(backup.data.pendingSyncOperations).toEqual([
@@ -955,7 +969,7 @@ test("a populated v4 database migrates while keeping account and transaction ide
   await page.getByRole("button", { name: "Export backup" }).click();
   const download = await downloadPromise;
   const backup = JSON.parse(readFileSync(await download.path(), "utf8"));
-  expect(backup.schemaVersion).toBe(10);
+  expect(backup.schemaVersion).toBe(11);
   expect(backup.data.accounts.map(({ id }) => id)).toEqual(["legacy-cash", "legacy-reserve"]);
   expect(backup.data.expenses.map(({ id }) => id)).toEqual(["legacy-expense"]);
   expect(backup.data.incomes.map(({ id }) => id)).toEqual(["legacy-income"]);
@@ -989,7 +1003,7 @@ test("a populated v5 database gains transfer relations without losing transactio
   const download = await downloadPromise;
   const backup = JSON.parse(readFileSync(await download.path(), "utf8"));
   expect(backup).toMatchObject({
-    schemaVersion: 10,
+    schemaVersion: 11,
     data: {
       expenses: expect.arrayContaining([
         expect.objectContaining({ id: "legacy-expense", transfer_id: null }),
@@ -1052,7 +1066,7 @@ test("a populated v4 transfer database keeps its transfer and linked fee through
   const download = await downloadPromise;
   const backup = JSON.parse(readFileSync(await download.path(), "utf8"));
   expect(backup).toMatchObject({
-    schemaVersion: 10,
+    schemaVersion: 11,
     data: {
       expenses: expect.arrayContaining([
         expect.objectContaining({ id: "legacy-expense", transfer_id: null }),
@@ -1095,16 +1109,16 @@ test("cross-currency transfers preserve both minor-unit amounts through history,
   await page.getByRole("button", { name: "Save transfer" }).click();
   await expect(page.getByText(/^(?:US)?\$98\.77$/)).toBeVisible();
   await page.getByRole("button", { name: "Transaction history" }).click();
-  await expect(page.getByText(/Sent (?:US)?\$100\.00 USD · received (?:JP)?¥14,987 JPY/)).toBeVisible();
+  await expect(page.getByText(/Out from Dollar source: −(?:US)?\$100\.00 USD · in to Yen wallet: \+(?:JP)?¥14,987 JPY/)).toBeVisible();
   await expect(page.getByText("Rate: 1 USD = 149.8765 JPY", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Fee: (?:US)?\$1\.23 USD/)).toBeVisible();
+  await expect(page.getByText(/Fee out: −(?:US)?\$1\.23 USD/)).toBeVisible();
   await page.getByRole("button", { name: "Back to account" }).click();
   await page.getByRole("button", { name: "Back to Wallet" }).click();
   await page.getByRole("button", { name: "View account Yen wallet" }).click();
   await expect(page.getByRole("heading", { name: "Yen wallet", exact: true })).toBeVisible();
   await expect(page.getByText(/(?:JP)?¥14,987/)).toBeVisible();
   await page.getByRole("button", { name: "Transaction history" }).click();
-  await expect(page.getByText(/Sent (?:US)?\$100\.00 USD · received (?:JP)?¥14,987 JPY/)).toBeVisible();
+  await expect(page.getByText(/Out from Dollar source: −(?:US)?\$100\.00 USD · in to Yen wallet: \+(?:JP)?¥14,987 JPY/)).toBeVisible();
   await page.getByRole("button", { name: "Back to account" }).click();
   await page.getByRole("button", { name: "Back to Wallet" }).click();
 
@@ -1113,7 +1127,7 @@ test("cross-currency transfers preserve both minor-unit amounts through history,
   await page.getByRole("button", { name: "Export backup" }).click();
   const download = await downloadPromise;
   const backup = JSON.parse(readFileSync(await download.path(), "utf8"));
-  expect(backup.schemaVersion).toBe(10);
+  expect(backup.schemaVersion).toBe(11);
   expect(backup.data.transfers).toEqual([
     expect.objectContaining({
       amount_minor: 10000,
@@ -1158,7 +1172,7 @@ test("received-amount entry keeps its entered minor units when the implied rate 
   await page.getByRole("button", { name: "Save transfer" }).click();
   await expect(page.getByText(/^(?:JP)?¥97$/)).toBeVisible();
   await page.getByRole("button", { name: "Transaction history" }).click();
-  await expect(page.getByText(/Sent (?:JP)?¥3 JPY · received (?:US)?\$0\.01 USD/)).toBeVisible();
+  await expect(page.getByText(/Out from Yen source: −(?:JP)?¥3 JPY · in to Dollar destination: \+(?:US)?\$0\.01 USD/)).toBeVisible();
   await page.getByRole("button", { name: "Back to account" }).click();
   await page.getByRole("button", { name: "Back to Wallet" }).click();
   await page.getByRole("button", { name: "View account Dollar destination" }).click();
@@ -1240,6 +1254,137 @@ test("a lost transfer reply reuses the committed conversion and writes its fee o
   expect(backup.data.pendingTransferOperations).toHaveLength(1);
 });
 
+test("removing a transfer reverses both wallets and its fee, and survives backup restore", async ({ page }) => {
+  await finishSetup(page, { openingBalance: "1000" });
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
+  await page.getByLabel("Account name", { exact: true }).fill("Reserve");
+  await page.getByRole("button", { name: "Save account", exact: true }).click();
+  await page.getByRole("button", { name: "View account Cash", exact: true }).click();
+  await page.getByRole("button", { name: "Transfer between accounts", exact: true }).click();
+  await page.getByLabel("To account", { exact: true }).selectOption({ label: "Reserve" });
+  await page.getByLabel("Transfer amount", { exact: true }).fill("100");
+  await page.getByLabel("Transfer fee (optional)", { exact: true }).fill("2.25");
+  await page.getByLabel("Transfer note", { exact: true }).fill("Correction test");
+  await page.getByRole("button", { name: "Save transfer", exact: true }).click();
+
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "View account Reserve", exact: true }).click();
+  await page.getByRole("button", { name: "Transaction history", exact: true }).click();
+  await expect(page.getByText("Transfer from Cash", { exact: true })).toBeVisible();
+  const remove = page.getByRole("button", { name: "Remove transfer between Cash and Reserve", exact: true });
+  await remove.click();
+  const dialog = page.getByRole("dialog", { name: "Remove transfer confirmation", exact: true });
+  await expect(dialog).toContainText("Balance increases by ₱102.25 PHP in Cash.");
+  await expect(dialog).toContainText("Balance decreases by ₱100.00 PHP in Reserve.");
+  await expect(dialog).toContainText("The linked fee of ₱2.25 PHP will be removed with the transfer.");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Transfer from Cash", { exact: true })).toBeVisible();
+
+  await remove.click();
+  await dialog.getByRole("button", { name: "Remove transfer", exact: true }).click();
+  await expect(page.getByText("Transfer and linked fee removed.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record corrected transfer", exact: true })).toBeVisible();
+  await expect(page.getByText("Transfer from Cash", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Bank transfer fee to Reserve", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Back to account", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
+  await expect(page.getByRole("button", { name: "View account Reserve", exact: true })).toContainText("₱0.00");
+  const downloadPromise = page.waitForEvent("download");
+  await openDataManagement(page);
+  await page.getByRole("button", { name: "Export backup", exact: true }).click();
+  const backup = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"));
+  expect(backup.schemaVersion).toBe(11);
+  expect(backup.data.transfers).toEqual([]);
+  expect(backup.data.removedTransfers).toHaveLength(1);
+
+  const restorePromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Restore backup", exact: true }).click();
+  await (await restorePromise).setFiles({
+    name: "removed-transfer.kuwi.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await page.getByRole("button", { name: "Replace local data", exact: true }).click();
+  await page.getByRole("button", { name: "Replace local data", exact: true }).last().click();
+  await expect(page.getByText("Backup restored.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
+});
+
+test("a failed transfer removal rolls back and retries the same operation", async ({ page, storageFault }) => {
+  storageFault.current = "removeTransferAtomicity";
+  await finishSetup(page, { openingBalance: "1000" });
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
+  await page.getByLabel("Account name", { exact: true }).fill("Reserve");
+  await page.getByRole("button", { name: "Save account", exact: true }).click();
+  await page.getByRole("button", { name: "View account Cash", exact: true }).click();
+  await page.getByRole("button", { name: "Transfer between accounts", exact: true }).click();
+  await page.getByLabel("To account", { exact: true }).selectOption({ label: "Reserve" });
+  await page.getByLabel("Transfer amount", { exact: true }).fill("100");
+  await page.getByLabel("Transfer fee (optional)", { exact: true }).fill("2");
+  await page.getByRole("button", { name: "Save transfer", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "View account Cash", exact: true }).click();
+  await page.getByRole("button", { name: "Transaction history", exact: true }).click();
+
+  await page.getByRole("button", { name: "Remove transfer between Cash and Reserve", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Remove transfer confirmation", exact: true });
+  const confirm = dialog.getByRole("button", { name: "Remove transfer", exact: true });
+  await confirm.click();
+  await expect(dialog.getByRole("alert")).toContainText("Simulated transfer removal failure");
+  await expect(page.getByText("Transfer to Reserve", { exact: true })).toBeVisible();
+  await expect(page.getByText("Bank transfer fee to Reserve", { exact: true })).toBeVisible();
+  await confirm.click();
+  await expect(page.getByText("Transfer and linked fee removed.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Back to account", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,000.00");
+  await expect(page.getByRole("button", { name: "View account Reserve", exact: true })).toContainText("₱0.00");
+});
+
+test("removing a credit to dollar transfer replays a lost reply once", async ({ page, storageFault }) => {
+  storageFault.current = "removeTransferReply";
+  await finishSetup(page);
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
+  await page.getByLabel("Account name", { exact: true }).fill("Travel card");
+  await page.getByRole("radio", { name: "Credit", exact: true }).click();
+  await page.getByLabel("Credit limit (PHP)", { exact: true }).fill("50000");
+  await page.getByRole("button", { name: "Add current balance", exact: true }).click();
+  await page.getByLabel("Current balance (PHP)", { exact: true }).fill("200");
+  await page.getByRole("button", { name: "Save account", exact: true }).click();
+  await page.getByRole("button", { name: "Add wallet", exact: true }).click();
+  await page.getByLabel("Account name", { exact: true }).fill("Dollar wallet");
+  await page.getByRole("button", { name: "USD US Dollar", exact: true }).click();
+  await page.getByLabel("Opening balance (USD)", { exact: true }).fill("0");
+  await page.getByRole("button", { name: "Save account", exact: true }).click();
+  await page.getByRole("button", { name: "View account Travel card", exact: true }).click();
+  await page.getByRole("button", { name: "Transfer between accounts", exact: true }).click();
+  await page.getByLabel("To account", { exact: true }).selectOption({ label: "Dollar wallet" });
+  await page.getByLabel("Transfer amount", { exact: true }).fill("100");
+  await page.getByLabel("Exchange rate", { exact: true }).fill("0.018");
+  await page.getByLabel("Transfer fee (optional)", { exact: true }).fill("5");
+  await page.getByRole("button", { name: "Save transfer", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "View account Travel card", exact: true }).click();
+  await page.getByRole("button", { name: "Transaction history", exact: true }).click();
+
+  await page.getByRole("button", { name: "Remove transfer between Travel card and Dollar wallet", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Remove transfer confirmation", exact: true });
+  await expect(dialog).toContainText("Amount owed decreases by ₱105.00 PHP in Travel card.");
+  await expect(dialog).toContainText(/Balance decreases by (?:US)?\$1\.80 USD in Dollar wallet\./);
+  const confirm = dialog.getByRole("button", { name: "Remove transfer", exact: true });
+  await confirm.click();
+  await expect(dialog.getByRole("alert")).toContainText("Simulated lost transfer removal reply");
+  await confirm.click();
+  await expect(page.getByText("Transfer and linked fee removed.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Back to account", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Travel card", exact: true })).toContainText("₱200.00");
+  await expect(page.getByRole("button", { name: "View account Dollar wallet", exact: true })).toContainText(/(?:US)?\$0\.00/);
+});
+
 test("a failed v7 currency migration preserves a populated v6 transfer store", async ({
   page,
   storageFault,
@@ -1254,7 +1399,7 @@ test("a failed v7 currency migration preserves a populated v6 transfer store", a
   await page.getByRole("button", { name: "View account Cash" }).click();
   await page.getByRole("button", { name: "Transaction history" }).click();
   await expect(page.getByText("Legacy transfer", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Sent ₱100\.00 PHP · received ₱100\.00 PHP/)).toBeVisible();
+  await expect(page.getByText(/Out from Cash: −₱100\.00 PHP · in to Reserve: \+₱100\.00 PHP/)).toBeVisible();
 });
 
 test("a populated budget-only v7 store retries into v8 without losing budget or transfer facts", async ({
@@ -1274,7 +1419,7 @@ test("a populated budget-only v7 store retries into v8 without losing budget or 
   await page.getByRole("button", { name: "Export backup" }).click();
   const download = await downloadPromise;
   const backup = JSON.parse(readFileSync(await download.path(), "utf8"));
-  expect(backup.schemaVersion).toBe(10);
+  expect(backup.schemaVersion).toBe(11);
   expect(backup.data.budgets).toEqual([
     expect.objectContaining({ category_id: "food", amount_milli: 100000, interval: "monthly" }),
   ]);
@@ -1305,7 +1450,7 @@ test("a populated currency-aware v7 store keeps received amounts when budgets ar
   await page.getByRole("button", { name: "Export backup" }).click();
   const download = await downloadPromise;
   const backup = JSON.parse(readFileSync(await download.path(), "utf8"));
-  expect(backup.schemaVersion).toBe(10);
+  expect(backup.schemaVersion).toBe(11);
   expect(backup.data.transfers).toEqual([
     expect.objectContaining({
       id: "legacy-transfer",
@@ -1344,7 +1489,7 @@ test("manual transfer entry saves and reopens while offline", async ({ page, con
   await page.getByRole("button", { name: "View account Dollar wallet" }).click();
   await expect(page.getByText(/(?:US)?\$1\.80/)).toBeVisible();
   await page.getByRole("button", { name: "Transaction history" }).click();
-  await expect(page.getByText(/Sent ₱100\.00 PHP · received (?:US)?\$1\.80 USD/)).toBeVisible();
+  await expect(page.getByText(/Out from Cash: −₱100\.00 PHP · in to Dollar wallet: \+\$1\.80 USD/)).toBeVisible();
   await expect(page.getByText("Rate: 1 PHP = 0.018 USD", { exact: true })).toBeVisible();
 });
 
@@ -1380,7 +1525,7 @@ test("migrates a populated v1 database into derived account balances", async ({
   await page.evaluate(async () => navigator.serviceWorker.ready);
   const second = await context.newPage();
   await second.goto("/");
-  await expect(second.getByRole("alert")).toContainText("Database busy");
+  await expect(second.getByRole("alert")).toContainText("Kuwi is open in another tab");
   await page.close();
   await context.setOffline(true);
   await second.getByRole("button", { name: "Retry opening" }).click();

@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { deleteTransaction, saveExpense, saveIncome, updateTransaction } from "./commands";
+import { removeTransfer } from "../transfers/commands";
 import Svg, { Path } from "react-native-svg";
 import {
   getLocalDate,
@@ -17,7 +18,7 @@ import {
   validateExpenseDate,
   validateIncomeDate,
 } from "./entry";
-import type { TransactionLedger, TransactionRecord } from "../storage/client";
+import type { Account, TransactionLedger, TransactionRecord, TransferRecord } from "../storage/client";
 import { BackButton, FormHeader } from "../ui/ScreenControls";
 import { userFacingFailure } from "../ui/feedback";
 import { useDialogFocus } from "../ui/dialogFocus";
@@ -25,7 +26,7 @@ import { useDialogFocus } from "../ui/dialogFocus";
 const ink = "var(--kuwi-ink)";
 const sage = "var(--kuwi-accent-button)";
 const accentText = "var(--kuwi-accent-text)";
-const transactionDrafts = new Map<string, { amount: string; note: string; date: string; categoryId: string; accountId: string }>();
+const transactionDrafts = new Map<string, { amount: string; note: string; date: string; categoryId: string; categories: Record<"expense" | "income", string>; accountId: string }>();
 
 /** Discard every in-memory transaction draft after the ledger is replaced. */
 export function clearTransactionDrafts(): void {
@@ -76,8 +77,10 @@ export function TransactionWorkspace({
   onModeChange,
   activeRoute,
   activeTransactionId,
+  confirmPlannedLog = false,
   balancesHidden = false,
   historyBackLabel = "Back to account",
+  onCorrectTransfer,
   onNavigate,
 }: {
   mode: "expense" | "income" | "history";
@@ -92,8 +95,10 @@ export function TransactionWorkspace({
   onModeChange?: (mode: "expense" | "income", accountId: string) => void;
   activeRoute?: string;
   activeTransactionId?: string;
+  confirmPlannedLog?: boolean;
   balancesHidden?: boolean;
   historyBackLabel?: string;
+  onCorrectTransfer?: (sourceAccountId: string) => void;
   onNavigate?: (view: string, accountId: string, transactionId?: string) => void;
 }) {
   const [quickMode, setQuickMode] = useState<"expense" | "income">(mode === "income" ? "income" : "expense");
@@ -105,19 +110,27 @@ export function TransactionWorkspace({
   const [amount, setAmount] = useState(savedDraft?.amount ?? "");
   const [note, setNote] = useState(savedDraft?.note ?? "");
   const [date, setDate] = useState(savedDraft?.date ?? getLocalDate());
-  const [categoryId, setCategoryId] = useState(savedDraft?.categoryId ?? (activeMode === "expense" ? "other" : ""));
+  const [categoryId, setCategoryIdState] = useState(savedDraft?.categoryId ?? (activeMode === "expense" ? "other" : ""));
+  const [modeCategoryIds, setModeCategoryIds] = useState<Record<"expense" | "income", string>>(
+    savedDraft?.categories ?? { expense: savedDraft?.categoryId ?? "other", income: "" },
+  );
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState<{ field: "amount" | "date"; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<TransactionRecord | null>(null);
   const [editDetailsOpen, setEditDetailsOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState<TransactionRecord | null>(null);
+  const [confirmingTransferRemoval, setConfirmingTransferRemoval] = useState<TransferRecord | null>(null);
+  const [removedTransfer, setRemovedTransfer] = useState<TransferRecord | null>(null);
   const [confirmingLog, setConfirmingLog] = useState<TransactionRecord | null>(null);
   const [loggingIncome, setLoggingIncome] = useState<TransactionRecord | null>(null);
   const [actualIncomeAmount, setActualIncomeAmount] = useState("");
   const [accountId, setAccountId] = useState(savedDraft?.accountId ?? ledger.account.id);
   const [quickPicker, setQuickPicker] = useState<"account" | "category" | "date" | null>(null);
+  const [pendingWallet, setPendingWallet] = useState<Account | null>(null);
   useDialogFocus(Boolean(quickPicker), "quick-transaction-picker-dialog", () => setQuickPicker(null));
+  useDialogFocus(Boolean(pendingWallet), "quick-wallet-currency-dialog", () => setPendingWallet(null));
+  useDialogFocus(Boolean(confirmingTransferRemoval), "remove-transfer-dialog", () => setConfirmingTransferRemoval(null));
   const [noteExpanded, setNoteExpanded] = useState(Boolean(savedDraft?.note));
   const operationAttempt = useRef<{
     key: string;
@@ -125,6 +138,7 @@ export function TransactionWorkspace({
     planned?: boolean;
     plannedDate?: string;
   } | null>(null);
+  const transferRemovalAttempt = useRef<{ transferId: string; operationId: string } | null>(null);
   const editTransactionRef = useRef<(transaction: TransactionRecord, navigate?: boolean) => void>(() => {});
   const { account } = ledger;
   const activeAccount = ledger.accounts.find((candidate) => candidate.id === accountId) ?? account;
@@ -134,9 +148,43 @@ export function TransactionWorkspace({
     ? ledger.accounts.find((candidate) => candidate.id === loggingIncome.account_id) ?? account
     : null;
 
+  function chooseWallet(nextAccount: typeof account, clearAmount: boolean) {
+    setAccountId(nextAccount.id);
+    if (clearAmount) setAmount("");
+    setPendingWallet(null);
+    onAccountChange?.(nextAccount.id);
+  }
+
+  function chooseCategory(nextCategoryId: string) {
+    setCategoryIdState(nextCategoryId);
+    if (quickEntry && activeMode !== "history") {
+      setModeCategoryIds((current) => current[activeMode] === nextCategoryId
+        ? current
+        : { ...current, [activeMode]: nextCategoryId });
+    }
+  }
+
+  function focusHistoryElement(id: string) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      target?.scrollIntoView({ block: "center" });
+      target?.focus({ preventScroll: true });
+    }));
+  }
+
+  function focusPlannedConfirmation() {
+    requestAnimationFrame(() => {
+      const confirmation = document.getElementById("planned-log-confirmation");
+      confirmation?.scrollIntoView({ block: "center" });
+      confirmation?.focus({ preventScroll: true });
+    });
+  }
+
   useEffect(() => {
-    if (!editing) transactionDrafts.set(draftKey, { amount, note, date, categoryId, accountId });
-  }, [draftKey, amount, note, date, categoryId, accountId, editing]);
+    if (!editing) transactionDrafts.set(draftKey, {
+      amount, note, date, categoryId, categories: { ...modeCategoryIds, [activeMode]: categoryId }, accountId,
+    });
+  }, [draftKey, amount, note, date, categoryId, modeCategoryIds, accountId, editing, activeMode]);
 
   useEffect(() => {
     editTransactionRef.current = editTransaction;
@@ -161,6 +209,24 @@ export function TransactionWorkspace({
     });
     return () => cancelAnimationFrame(frame);
   }, [activeRoute, activeTransactionId, ledger.transactions]);
+
+  useEffect(() => {
+    if (!confirmPlannedLog || !activeTransactionId) return;
+    const transactionId = activeTransactionId.replace(/^(expense|income):/, "");
+    const transaction = ledger.transactions.find((item) => item.id === transactionId);
+    if (!transaction?.planned) return;
+    const frame = requestAnimationFrame(() => {
+      setError("");
+      if (transaction.kind === "income") {
+        setLoggingIncome(transaction);
+        setActualIncomeAmount("");
+      } else {
+        setConfirmingLog(transaction);
+      }
+      focusPlannedConfirmation();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [confirmPlannedLog, activeTransactionId, ledger.transactions]);
 
   /** Keep one mutation ID and initial planned intent until its logical action succeeds.
    * @param key - Serialized action type and create mode or transaction identity.
@@ -187,6 +253,13 @@ export function TransactionWorkspace({
   async function submitTransaction() {
     const isIncome = (editing?.kind ?? activeMode) === "income";
     const isEditing = editing !== null;
+    if (isIncome && !["debit", "credit"].includes(activeAccount.type)) {
+      setError(entryAccounts.length
+        ? "Assets wallets cannot receive income. Choose a Debit or Credit wallet."
+        : "Assets wallets cannot receive income. Add a Debit or Credit wallet in Wallet first.");
+      if (quickEntry && entryAccounts.length) setQuickPicker("account");
+      return;
+    }
     const dateError = isIncome
       ? validateIncomeDate(date)
       : validateExpenseDate(date);
@@ -275,7 +348,8 @@ export function TransactionWorkspace({
       setAmount("");
       setNote("");
       setDate(getLocalDate());
-      setCategoryId(isIncome ? "" : "other");
+      setCategoryIdState(isIncome ? "" : "other");
+      setModeCategoryIds({ expense: "other", income: "" });
       transactionDrafts.delete(draftKey);
       if (!isEditing) onBack();
     } catch (failure) {
@@ -316,6 +390,9 @@ export function TransactionWorkspace({
       setConfirmingLog(null);
       setLoggingIncome(null);
       setActualIncomeAmount("");
+      focusHistoryElement(historyFilter === "planned"
+        ? "history-status-filter"
+        : "history-entry-" + transaction.kind + ":" + transaction.id);
       onSaved?.(`${transaction.kind}:${transaction.id}`, `${transaction.kind === "income" ? "Income" : "Expense"} logged.`);
     } catch (failure) {
       setError(userFacingFailure(failure, "save"));
@@ -366,6 +443,32 @@ export function TransactionWorkspace({
     }
   }
 
+  async function confirmRemoveTransfer() {
+    if (!confirmingTransferRemoval) return;
+    const transferId = confirmingTransferRemoval.id;
+    if (transferRemovalAttempt.current?.transferId !== transferId) {
+      transferRemovalAttempt.current = { transferId, operationId: crypto.randomUUID() };
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const result = await removeTransfer({
+        operationId: transferRemovalAttempt.current.operationId,
+        transferId,
+        currentAccountId: account.id,
+      });
+      transferRemovalAttempt.current = null;
+      setConfirmingTransferRemoval(null);
+      setRemovedTransfer(confirmingTransferRemoval);
+      onLedgerChange(result.ledger);
+      focusHistoryElement("removed-transfer-correction");
+    } catch (failure) {
+      setError(userFacingFailure(failure, "save"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   /** Populate the editor with a saved transaction's account precision and fields.
    * @param transaction - Expense or income row selected from the current account's history.
    * @param navigate - Whether to push the transaction's edit URL after loading its fields.
@@ -383,7 +486,7 @@ export function TransactionWorkspace({
     );
     setNote(transaction.note ?? "");
     setDate(transaction.date);
-    setCategoryId(transaction.category_id ?? (transaction.kind === "expense" ? "other" : ""));
+    setCategoryIdState(transaction.category_id ?? (transaction.kind === "expense" ? "other" : ""));
     setError("");
     setQuickPicker(null);
     setNoteExpanded(Boolean(transaction.note));
@@ -456,7 +559,7 @@ export function TransactionWorkspace({
             </View>
           </View>
         ) : null}
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        {error && !confirmingLog && !loggingIncome ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         <View style={styles.balanceSummary}>
           <Text style={styles.label}>Current balance</Text>
           <Text style={styles.balance} accessibilityLabel={balancesHidden ? "Balance hidden" : undefined}>
@@ -465,7 +568,7 @@ export function TransactionWorkspace({
         </View>
         <View style={styles.historyControls}>
           <Text style={styles.label}>Activity</Text>
-          <View accessibilityRole="group" accessibilityLabel="Filter activity" style={styles.categories}>
+          <View nativeID="history-status-filter" tabIndex={-1} accessibilityRole="group" accessibilityLabel="Filter activity" style={styles.categories}>
             {([
               ["all", "All activity"],
               ["posted", "Posted"],
@@ -507,7 +610,7 @@ export function TransactionWorkspace({
                   account.decimal_places,
                 );
                 return (
-                  <View key={`${transaction.kind}:${transaction.id}`} nativeID={`history-entry-${transaction.kind}:${transaction.id}`} style={styles.entry}>
+                  <View key={transaction.kind + ":" + transaction.id} nativeID={"history-entry-" + transaction.kind + ":" + transaction.id} tabIndex={-1} style={styles.entry}>
                   <View style={styles.entryMain}>
                     <View style={styles.entryCopy}>
                       <Text style={styles.entryTitle}>
@@ -527,7 +630,7 @@ export function TransactionWorkspace({
                           : styles.entryAmount
                       }
                     >
-                      {transaction.kind === "income" ? "+" : ""}{amountLabel}
+                      {transaction.kind === "income" ? "+" : "−"}{amountLabel} {account.currency_code}
                     </Text>
                   </View>
                   {transaction.transfer_id ? null : (
@@ -544,12 +647,14 @@ export function TransactionWorkspace({
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={`Log ${transaction.note || categoryLabel}`}
+                          nativeID={"log-trigger-" + transaction.kind + ":" + transaction.id}
                           onPress={() => {
                             setError("");
                             if (transaction.kind === "income") {
                               setLoggingIncome(transaction);
                               setActualIncomeAmount("");
                             } else setConfirmingLog(transaction);
+                            focusPlannedConfirmation();
                           }}
                           style={styles.actionButton}
                         >
@@ -580,9 +685,9 @@ export function TransactionWorkspace({
                     <Text style={styles.meta}>{item.transfer.date} · {account.name}</Text>
                     {item.transfer.note ? <Text style={styles.meta}>{item.transfer.note}</Text> : null}
                     <Text style={styles.meta}>
-                      Sent {formatMoney(item.transfer.amount_minor, item.transfer.from_currency_code, item.transfer.from_decimal_places)} {item.transfer.from_currency_code}
-                      {" · received "}
-                      {formatMoney(item.transfer.received_amount_minor, item.transfer.to_currency_code, item.transfer.to_decimal_places)} {item.transfer.to_currency_code}
+                      Out from {item.transfer.from_account_name}: −{formatMoney(item.transfer.amount_minor, item.transfer.from_currency_code, item.transfer.from_decimal_places)} {item.transfer.from_currency_code}
+                      {" · in to "}
+                      {item.transfer.to_account_name}: +{formatMoney(item.transfer.received_amount_minor, item.transfer.to_currency_code, item.transfer.to_decimal_places)} {item.transfer.to_currency_code}
                     </Text>
                     {item.transfer.from_currency_code !== item.transfer.to_currency_code ? (
                       <Text style={styles.meta}>
@@ -591,28 +696,45 @@ export function TransactionWorkspace({
                     ) : null}
                     {item.transfer.fee_amount_minor > 0 ? (
                       <Text style={styles.meta}>
-                        Fee: {formatMoney(item.transfer.fee_amount_minor, item.transfer.from_currency_code, item.transfer.from_decimal_places)} {item.transfer.from_currency_code}
+                        Fee out: −{formatMoney(item.transfer.fee_amount_minor, item.transfer.from_currency_code, item.transfer.from_decimal_places)} {item.transfer.from_currency_code}
                       </Text>
                     ) : null}
                   </View>
                   <Text style={styles.entryAmount}>
-                    {formatMoney(
-                      item.transfer.direction === "outgoing"
-                        ? -item.transfer.amount_minor
-                        : item.transfer.received_amount_minor,
-                      item.transfer.direction === "outgoing"
-                        ? item.transfer.from_currency_code
-                        : item.transfer.to_currency_code,
-                      item.transfer.direction === "outgoing"
-                        ? item.transfer.from_decimal_places
-                        : item.transfer.to_decimal_places,
-                    )}
+                    {item.transfer.direction === "outgoing" ? "−" : "+"}{formatMoney(
+                      item.transfer.direction === "outgoing" ? item.transfer.amount_minor : item.transfer.received_amount_minor,
+                      item.transfer.direction === "outgoing" ? item.transfer.from_currency_code : item.transfer.to_currency_code,
+                      item.transfer.direction === "outgoing" ? item.transfer.from_decimal_places : item.transfer.to_decimal_places,
+                    )} {item.transfer.direction === "outgoing" ? item.transfer.from_currency_code : item.transfer.to_currency_code}
                   </Text>
+                </View>
+                <View style={styles.entryActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove transfer between ${item.transfer.from_account_name} and ${item.transfer.to_account_name}`}
+                    onPress={() => { setConfirmingTransferRemoval(item.transfer); setError(""); }}
+                    style={styles.actionButton}
+                  >
+                    <Text style={styles.deleteText}>Remove transfer</Text>
+                  </Pressable>
                 </View>
               </View>
             ))}
           </ScrollView>
         )}
+        {removedTransfer ? (
+          <View accessibilityRole="status" style={styles.confirmation}>
+            <Text style={styles.label}>Transfer and linked fee removed.</Text>
+            <Pressable
+              accessibilityRole="button"
+              nativeID="removed-transfer-correction"
+              onPress={() => onCorrectTransfer?.(removedTransfer.from_account_id)}
+              style={styles.saveButton}
+            >
+              <Text style={styles.saveText}>Record corrected transfer</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {confirmingDelete ? (
           <View style={styles.confirmation}>
             <Text style={styles.label}>Delete this {confirmingDelete.kind}?</Text>
@@ -628,11 +750,14 @@ export function TransactionWorkspace({
           </View>
         ) : null}
         {confirmingLog ? (
-          <View style={styles.confirmation}>
+          <View nativeID="planned-log-confirmation" tabIndex={-1} accessibilityRole="group" accessibilityLabel="Confirm planned expense" style={styles.confirmation}>
             <Text style={styles.label}>Log this expense?</Text>
-            <Text style={styles.copy}>The expense will use {confirmingLog.date > today ? "today's date" : "its scheduled date"} and change the account balance.</Text>
+            <Text style={styles.copy}>
+              Post {formatMoney(confirmingLog.amount_minor, account.currency_code, account.decimal_places)} {account.currency_code} from {account.name} on {confirmingLog.date > today ? today : confirmingLog.date}. This changes the balance now.
+            </Text>
+            {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
             <View style={styles.entryActions}>
-              <Pressable accessibilityRole="button" onPress={() => setConfirmingLog(null)} style={styles.actionButton}>
+              <Pressable accessibilityRole="button" onPress={() => { setConfirmingLog(null); focusHistoryElement("log-trigger-expense:" + confirmingLog.id); }} style={styles.actionButton}>
                 <Text style={styles.actionText}>Cancel log</Text>
               </Pressable>
               <Pressable accessibilityRole="button" disabled={saving} onPress={() => void logPlanned(confirmingLog)} style={styles.saveButton}>
@@ -642,9 +767,12 @@ export function TransactionWorkspace({
           </View>
         ) : null}
         {loggingIncome ? (
-          <View style={styles.confirmation}>
+          <View nativeID="planned-log-confirmation" tabIndex={-1} accessibilityRole="group" accessibilityLabel="Confirm planned income" style={styles.confirmation}>
             <Text style={styles.label}>Actual income amount ({loggingIncomeAccount?.currency_code ?? currency})</Text>
-            <Text style={styles.copy}>The income will use {loggingIncome.date > today ? "today's date" : "its scheduled date"}.</Text>
+            <Text style={styles.copy}>
+              Post the amount received to {loggingIncomeAccount?.name ?? "this wallet"} on {loggingIncome.date > today ? today : loggingIncome.date}.
+            </Text>
+            {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
             <TextInput
               accessibilityLabel="Actual income amount"
               value={actualIncomeAmount}
@@ -654,7 +782,7 @@ export function TransactionWorkspace({
               style={styles.input}
             />
             <View style={styles.entryActions}>
-              <Pressable accessibilityRole="button" onPress={() => setLoggingIncome(null)} style={styles.actionButton}>
+              <Pressable accessibilityRole="button" onPress={() => { setLoggingIncome(null); focusHistoryElement("log-trigger-income:" + loggingIncome.id); }} style={styles.actionButton}>
                 <Text style={styles.actionText}>Cancel log</Text>
               </Pressable>
               <Pressable accessibilityRole="button" disabled={saving} onPress={confirmIncomeLog} style={styles.saveButton}>
@@ -663,6 +791,50 @@ export function TransactionWorkspace({
             </View>
           </View>
         ) : null}
+        <Modal transparent visible={Boolean(confirmingTransferRemoval)} animationType="fade" onRequestClose={() => setConfirmingTransferRemoval(null)}>
+          <View style={styles.removeTransferOverlay}>
+            <View
+              nativeID="remove-transfer-dialog"
+              accessibilityRole="dialog"
+              accessibilityLabel="Remove transfer confirmation"
+              accessibilityViewIsModal
+              aria-modal={true}
+              tabIndex={-1}
+              style={styles.removeTransferDialog}
+            >
+              <Text accessibilityRole="header" style={styles.label}>Remove this transfer?</Text>
+              {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+              {confirmingTransferRemoval ? (() => {
+                const transfer = confirmingTransferRemoval;
+                const source = ledger.accounts.find((candidate) => candidate.id === transfer.from_account_id);
+                const destination = ledger.accounts.find((candidate) => candidate.id === transfer.to_account_id);
+                const sourceAmount = transfer.amount_minor + transfer.fee_amount_minor;
+                return (
+                  <>
+                    <Text style={styles.copy}>
+                      {source?.type === "credit" ? "Amount owed decreases by" : "Balance increases by"} {formatMoney(sourceAmount, transfer.from_currency_code, transfer.from_decimal_places)} {transfer.from_currency_code} in {transfer.from_account_name}.
+                    </Text>
+                    <Text style={styles.copy}>
+                      Balance decreases by {formatMoney(transfer.received_amount_minor, transfer.to_currency_code, transfer.to_decimal_places)} {transfer.to_currency_code} in {transfer.to_account_name}.
+                    </Text>
+                    {transfer.fee_amount_minor > 0 ? (
+                      <Text style={styles.copy}>The linked fee of {formatMoney(transfer.fee_amount_minor, transfer.from_currency_code, transfer.from_decimal_places)} {transfer.from_currency_code} will be removed with the transfer.</Text>
+                    ) : null}
+                    {!source || !destination ? <Text accessibilityRole="alert" style={styles.error}>One of the transfer accounts is unavailable.</Text> : null}
+                  </>
+                );
+              })() : null}
+              <View style={styles.entryActions}>
+                <Pressable accessibilityRole="button" disabled={saving} onPress={() => setConfirmingTransferRemoval(null)} style={styles.actionButton}>
+                  <Text style={styles.actionText}>Cancel</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" disabled={saving} onPress={() => void confirmRemoveTransfer()} style={styles.deleteButton}>
+                  <Text style={styles.deleteText}>{saving ? "Removing…" : "Remove transfer"}</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
       </View>
     );
   }
@@ -670,6 +842,16 @@ export function TransactionWorkspace({
   const categories = isIncome
     ? [{ id: "", label: "No category" }, ...ledger.income_categories]
     : ledger.expense_categories;
+  const recentExpenseCategories = !isIncome
+    ? [...new Set(ledger.transactions
+      .filter((transaction) => transaction.kind === "expense" && !transaction.transfer_id)
+      .sort((left, right) => right.created_at.localeCompare(left.created_at))
+      .map((transaction) => transaction.category_id)
+      .filter((id): id is string => Boolean(id)))]
+      .map((id) => categories.find((category) => category.id === id))
+      .filter((category): category is (typeof categories)[number] => Boolean(category))
+      .slice(0, 5)
+    : [];
   const entryAccounts = ledger.accounts.filter((candidate) =>
     !isIncome || ["debit", "credit"].includes(candidate.type),
   );
@@ -693,7 +875,8 @@ export function TransactionWorkspace({
     setAmount("");
     setNote("");
     setDate(getLocalDate());
-    setCategoryId(activeMode === "expense" ? "other" : "");
+    setCategoryIdState(activeMode === "expense" ? "other" : "");
+    setModeCategoryIds({ expense: "other", income: "" });
     setError("");
     setFieldError(null);
     setQuickPicker(null);
@@ -775,8 +958,9 @@ export function TransactionWorkspace({
             accessibilityState={{ selected: !isIncome }}
             aria-pressed={!isIncome}
             onPress={() => {
+              if (isIncome) return;
               setQuickMode("expense");
-              setCategoryId("other");
+              setCategoryIdState(modeCategoryIds.expense);
               setError("");
               setFieldError(null);
               onModeChange?.("expense", accountId);
@@ -790,18 +974,12 @@ export function TransactionWorkspace({
             accessibilityState={{ selected: isIncome }}
             aria-pressed={isIncome}
             onPress={() => {
+              if (isIncome) return;
+              setCategoryIdState(modeCategoryIds.income);
               setQuickMode("income");
-              setCategoryId("");
               setError("");
               setFieldError(null);
-              if (ledger.accounts.find((candidate) => candidate.id === accountId)?.type === "assets") {
-                const firstEligible = ledger.accounts.find((candidate) => ["debit", "credit"].includes(candidate.type));
-                if (firstEligible) {
-                  setAccountId(firstEligible.id);
-                  onAccountChange?.(firstEligible.id);
-                  onModeChange?.("income", firstEligible.id);
-                } else onModeChange?.("income", accountId);
-              } else onModeChange?.("income", accountId);
+              onModeChange?.("income", accountId);
             }}
             style={[styles.entryMode, isIncome && styles.entryModeSelected]}
           >
@@ -815,6 +993,9 @@ export function TransactionWorkspace({
         </View>
         {isIncome && entryAccounts.length === 0 ? (
           <Text accessibilityRole="alert" style={styles.error}>Add a debit or credit account in Wallet to record money in.</Text>
+        ) : null}
+        {isIncome && activeAccount.type === "assets" && entryAccounts.length > 0 ? (
+          <Text style={styles.hint}>Assets wallets cannot receive income. Choose a Debit or Credit wallet here before saving.</Text>
         ) : null}
         {plannedNotice ? <Text style={styles.hint}>{plannedNotice}</Text> : null}
         {noteExpanded ? (
@@ -850,22 +1031,38 @@ export function TransactionWorkspace({
               >
                 {quickPicker === "account" ? entryAccounts.map((candidate) => (
                   <Pressable key={candidate.id} accessibilityRole="button" accessibilityState={{ selected: candidate.id === activeAccount.id }} aria-pressed={candidate.id === activeAccount.id} onPress={() => {
-                    setAccountId(candidate.id);
-                    onAccountChange?.(candidate.id);
                     setQuickPicker(null);
+                    if (amount && candidate.currency_code !== activeAccount.currency_code) setPendingWallet(candidate);
+                    else chooseWallet(candidate, false);
                   }} style={[styles.pickerOption, candidate.id === activeAccount.id && styles.pickerOptionSelected]}>
                     <Text style={styles.categoryText}>{candidate.name} · {candidate.currency_code}</Text>
                     <Text style={styles.accountChoiceBalance}>{balancesHidden ? "Balance hidden" : formatMoney(candidate.balance_minor, candidate.currency_code, candidate.decimal_places)}</Text>
                   </Pressable>
                 )) : null}
-                {quickPicker === "category" ? categories.map((category) => (
-                  <Pressable key={category.id || "no-category"} accessibilityRole="button" accessibilityState={{ selected: category.id === categoryId }} aria-pressed={category.id === categoryId} onPress={() => {
-                    setCategoryId(category.id);
-                    setQuickPicker(null);
-                  }} style={[styles.pickerOption, category.id === categoryId && styles.pickerOptionSelected]}>
-                    <Text style={styles.categoryText}>{category.label}</Text>
-                  </Pressable>
-                )) : null}
+                {quickPicker === "category" ? <>
+                  {recentExpenseCategories.length ? (
+                    <>
+                      <Text style={styles.pickerSectionTitle}>Recent</Text>
+                      {recentExpenseCategories.map((category) => (
+                        <Pressable key={`recent:${category.id}`} accessibilityRole="button" accessibilityState={{ selected: category.id === categoryId }} aria-pressed={category.id === categoryId} onPress={() => {
+                          chooseCategory(category.id);
+                          setQuickPicker(null);
+                        }} style={[styles.pickerOption, category.id === categoryId && styles.pickerOptionSelected]}>
+                          <Text style={styles.categoryText}>{category.label}</Text>
+                        </Pressable>
+                      ))}
+                      <Text style={styles.pickerSectionTitle}>All categories</Text>
+                    </>
+                  ) : null}
+                  {categories.map((category) => (
+                    <Pressable key={category.id || "no-category"} accessibilityRole="button" accessibilityState={{ selected: category.id === categoryId }} aria-pressed={category.id === categoryId} onPress={() => {
+                      chooseCategory(category.id);
+                      setQuickPicker(null);
+                    }} style={[styles.pickerOption, category.id === categoryId && styles.pickerOptionSelected]}>
+                      <Text style={styles.categoryText}>{category.label}</Text>
+                    </Pressable>
+                  ))}
+                </> : null}
                 {quickPicker === "date" ? (
                   <View style={styles.pickerDate}>
                     <Pressable accessibilityRole="button" accessibilityState={{ selected: date === today }} aria-pressed={date === today} onPress={() => { setDate(today); if (fieldError?.field === "date") setFieldError(null); setQuickPicker(null); }} style={styles.pickerOption}>
@@ -888,6 +1085,33 @@ export function TransactionWorkspace({
               </ScrollView>
               <Pressable accessibilityRole="button" onPress={() => setQuickPicker(null)} style={styles.pickerDone}>
                 <Text style={styles.pickerDoneText}>Done</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+        <Modal transparent visible={Boolean(pendingWallet)} animationType="fade" onRequestClose={() => setPendingWallet(null)}>
+          <View style={styles.pickerOverlay}>
+            <View
+              nativeID="quick-wallet-currency-dialog"
+              accessibilityRole="dialog"
+              accessibilityLabel="Confirm wallet currency change"
+              accessibilityViewIsModal
+              aria-modal={true}
+              tabIndex={-1}
+              style={styles.currencyConfirm}
+            >
+              <Text accessibilityRole="header" style={styles.pickerTitle}>Change the amount currency?</Text>
+              <Text style={styles.copy}>
+                Your amount is entered in {activeAccount.currency_code}. {pendingWallet?.name} uses {pendingWallet?.currency_code}. Keep the digits in {pendingWallet?.currency_code}, or clear them and enter a new amount.
+              </Text>
+              <Pressable accessibilityRole="button" onPress={() => pendingWallet && chooseWallet(pendingWallet, false)} style={styles.pickerDone}>
+                <Text style={styles.pickerDoneText}>Keep amount in {pendingWallet?.currency_code}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => pendingWallet && chooseWallet(pendingWallet, true)} style={styles.pickerOption}>
+                <Text style={styles.categoryText}>Clear and re-enter amount</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => setPendingWallet(null)} style={styles.pickerOption}>
+                <Text style={styles.categoryText}>Cancel</Text>
               </Pressable>
             </View>
           </View>
@@ -955,7 +1179,7 @@ export function TransactionWorkspace({
             aria-pressed={categoryId === category.id}
             accessibilityLabel={category.label}
             accessibilityState={{ selected: categoryId === category.id }}
-            onPress={() => setCategoryId(category.id)}
+            onPress={() => chooseCategory(category.id)}
             style={[
               styles.category,
               categoryId === category.id && styles.categorySelected,
@@ -1047,9 +1271,11 @@ const styles = StyleSheet.create({
   addNote: { alignSelf: "flex-start", minHeight: 40, justifyContent: "center" },
   pickerOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "color-mix(in srgb, var(--kuwi-ink) 42%, transparent)" },
   pickerSheet: { maxHeight: "78%", gap: 10, padding: 22, paddingBottom: "max(22px, env(safe-area-inset-bottom))", borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: "var(--kuwi-page)" },
+  currencyConfirm: { width: "100%", maxWidth: 440, alignSelf: "center", padding: 22, gap: 12, borderRadius: 22, backgroundColor: "var(--kuwi-page)" },
   pickerOptions: { flex: 1, minHeight: 0 },
   pickerOptionsContent: { gap: 10 },
   pickerTitle: { color: ink, fontSize: 21, lineHeight: 27, fontWeight: "800" },
+  pickerSectionTitle: { color: "var(--kuwi-secondary-text)", fontSize: 13, lineHeight: 19, fontWeight: "700", paddingTop: 6 },
   pickerOption: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: "var(--kuwi-surface)" },
   pickerOptionSelected: { backgroundColor: "var(--kuwi-selected)" },
   pickerDate: { gap: 10 },
@@ -1146,4 +1372,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: "var(--kuwi-danger-surface)",
   },
+  removeTransferOverlay: { flex: 1, justifyContent: "center", padding: 20, backgroundColor: "color-mix(in srgb, var(--kuwi-ink) 42%, transparent)" },
+  removeTransferDialog: { width: "100%", maxWidth: 480, alignSelf: "center", gap: 12, padding: 22, borderRadius: 22, backgroundColor: "var(--kuwi-page)" },
 });

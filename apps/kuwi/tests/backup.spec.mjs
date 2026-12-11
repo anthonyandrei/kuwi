@@ -267,7 +267,7 @@ test("selecting a backup reviews it before local data can be replaced", async ({
     await chooser.setFiles({ name: "candidate.kuwi.json", mimeType: "application/json", buffer: backup });
 
     await expect(page.getByText("candidate.kuwi.json", { exact: true })).toBeVisible();
-    await expect(page.getByText("Accounts in backup: 1", { exact: true })).toBeVisible();
+    await expect(page.getByText("Accounts: 2 current → 1 in backup", { exact: true })).toBeVisible();
     await expect(page.getByText(/Exported/)).toBeVisible();
     await expect(page.getByText(/Replacing local data will replace the accounts, activity, transfers, and budgets saved in this browser\./i)).toBeVisible();
     await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -307,6 +307,7 @@ function withValidDigest(backup) {
  * @returns {object} The same backup with its pre-v10 row shape restored.
  */
 function removeV10Fields(backup) {
+  delete backup.data.removedTransfers;
   backup.data.profiles = backup.data.profiles.map(
     ({ monthly_cycle_start_day, ...profile }) => profile,
   );
@@ -414,7 +415,7 @@ test("backup round trip rejects bad files and reopens offline with the restored 
     expect(backup).toMatchObject({
       format: "kuwi.backup",
       version: 1,
-      schemaVersion: 10,
+      schemaVersion: 11,
       integrity: { algorithm: "SHA-256" },
       data: {
         profiles: [{ preferred_name: "Anthony", preferred_currency: "PHP", monthly_cycle_start_day: 1 }],

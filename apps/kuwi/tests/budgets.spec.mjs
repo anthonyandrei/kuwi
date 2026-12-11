@@ -200,7 +200,7 @@ test("monthly cycle preference changes budget periods and survives backup restor
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
   const backup = JSON.parse(await readFile(await (await downloadPromise).path(), "utf8"));
-  expect(backup.schemaVersion).toBe(10);
+  expect(backup.schemaVersion).toBe(11);
   expect(backup.data.profiles[0].monthly_cycle_start_day).toBe(15);
 
   const chooserPromise = page.waitForEvent("filechooser");
@@ -226,12 +226,13 @@ test("budget type, period, and rollover expose and retain their selected states"
   await createCategoryBudget(page, "Food");
 
   const fixed = page.getByRole("radio", { name: "Fixed amount", exact: true });
-  const monthly = page.getByRole("radio", { name: "Monthly", exact: true });
+  const monthly = page.getByRole("button", { name: "Budget period, Monthly", exact: true });
   const rollover = page.getByRole("checkbox", { name: "Carry unused budget forward", exact: true });
   await expect(fixed).toHaveAttribute("aria-checked", "true");
   await expect(fixed).toContainText("✓");
-  await expect(monthly).toHaveAttribute("aria-checked", "true");
-  await expect(monthly).toContainText("✓");
+  await expect(monthly).toContainText("Monthly");
+  await expect(page.getByRole("radio", { name: "Monthly", exact: true })).toHaveCount(0);
+  await monthly.click();
   await expect(rollover).toHaveAttribute("aria-checked", "false");
   await rollover.click();
   await expect(rollover).toHaveAttribute("aria-checked", "true");
@@ -239,14 +240,28 @@ test("budget type, period, and rollover expose and retain their selected states"
 
   const daily = page.getByRole("radio", { name: "Daily", exact: true });
   await daily.click();
-  await expect(daily).toHaveAttribute("aria-checked", "true");
-  await expect(daily).toContainText("✓");
+  await expect(page.getByRole("button", { name: "Budget period, Daily", exact: true })).toContainText("Daily");
+  await expect(daily).toHaveCount(0);
   await page.getByLabel("Budget amount", { exact: true }).fill("1000");
   await page.getByRole("button", { name: "Save budget", exact: true }).click();
 
   await page.getByRole("button", { name: "Edit Food budget", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "Carry unused budget forward", exact: true })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByRole("radio", { name: "Daily", exact: true })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("button", { name: "Budget period, Daily", exact: true })).toBeVisible();
+});
+
+test("an overspent budget shows the actual percentage and amount over the limit", async ({ page }) => {
+  await finishSetup(page);
+  await page.getByRole("button", { name: "View account Cash", exact: true }).click();
+  await page.getByRole("button", { name: "Add expense", exact: true }).click();
+  await page.getByLabel("Expense amount", { exact: true }).fill("12");
+  await page.getByRole("button", { name: "Food", exact: true }).click();
+  await page.getByRole("button", { name: "Save expense", exact: true }).click();
+  await openBudgets(page);
+  await setFixedBudget(page, "Food", "10");
+  const overBudget = page.getByText("120% used · ₱2.00 over budget", { exact: true });
+  await expect(overBudget).toBeVisible();
+  await expect(overBudget).toHaveAttribute("aria-label", "Over budget by ₱2.00");
 });
 
 test("budget progress follows corrected expenses, income, and transfer fees after offline reopening and restore", async ({
@@ -358,7 +373,7 @@ test("budget progress follows corrected expenses, income, and transfer fees afte
     await page.getByRole("button", { name: "Export backup", exact: true }).click();
     const download = await downloadPromise;
     const backup = JSON.parse(await readFile(await download.path(), "utf8"));
-    expect(backup.schemaVersion).toBe(10);
+    expect(backup.schemaVersion).toBe(11);
     expect(backup.data.budgets).toHaveLength(3);
     expect(backup.data.pendingBudgetOperations).toHaveLength(4);
     expect(backup.data.budgets.find(({ category_id }) => category_id === "food")).toMatchObject({

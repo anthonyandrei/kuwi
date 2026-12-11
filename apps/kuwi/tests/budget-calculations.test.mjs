@@ -113,9 +113,25 @@ test("rollover carries fixed allowance and spending across completed monthly cyc
 
   assert.equal(november.limit, 100);
   assert.equal(november.remaining, -20);
+  assert.equal(november.progressPercent, 120);
   assert.equal(december.limit, 200);
   assert.equal(december.spent, 150);
   assert.equal(december.remaining, 50);
+});
+
+test("zero-limit progress reports over-budget spending without dividing by zero", () => {
+  const progress = calculateBudgetProgress({
+    budget: { category_id: "food", type: "fixed", amount_milli: 0, interval: "monthly" },
+    preferredCurrency: "PHP",
+    today: "2026-11-07",
+    accounts: [{ id: "cash", currency_code: "PHP", decimal_places: 2 }],
+    expenses: [{ account_id: "cash", category_id: "food", amount_minor: 1200, date: "2026-11-07" }],
+    incomes: [],
+  });
+  assert.equal(progress.limit, 0);
+  assert.equal(progress.spent, 12);
+  assert.equal(progress.remaining, -12);
+  assert.equal(progress.progressPercent, 100);
 });
 
 test("mixed-currency progress stays unavailable when no exchange quote exists", () => {

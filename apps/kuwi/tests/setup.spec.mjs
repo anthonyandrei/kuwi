@@ -123,12 +123,12 @@ const test = base.extend({
       if (storageFault.current === "downgrade-v2")
         return source.replace(
           'else throw Error("Unknown database operation.");',
-          'else if (command === "testDowngradeV2") { transaction(() => db.exec("DROP TABLE pending_budget_operations; DROP TABLE budgets; DROP TABLE pending_transaction_operations; DROP TABLE pending_transfer_operations; DROP TABLE pending_income_sync_operations; DROP TABLE pending_sync_operations; DROP TABLE expenses; DROP TABLE transfers; DROP TABLE incomes; DROP TABLE income_categories; DROP TABLE categories; PRAGMA user_version=2;")); result = true; } else throw Error("Unknown database operation.");',
+          'else if (command === "testDowngradeV2") { transaction(() => db.exec("DROP TABLE removed_transfers; DROP TABLE pending_budget_operations; DROP TABLE budgets; DROP TABLE pending_transaction_operations; DROP TABLE pending_transfer_operations; DROP TABLE pending_income_sync_operations; DROP TABLE pending_sync_operations; DROP TABLE expenses; DROP TABLE transfers; DROP TABLE incomes; DROP TABLE income_categories; DROP TABLE categories; PRAGMA user_version=2;")); result = true; } else throw Error("Unknown database operation.");',
         );
       if (storageFault.current === "downgrade-v3")
         return source.replace(
           'else throw Error("Unknown database operation.");',
-          'else if (command === "testDowngradeV3") { transaction(() => db.exec("DROP TABLE pending_budget_operations; DROP TABLE budgets; DROP TABLE pending_transaction_operations; DROP TABLE pending_transfer_operations; DROP TABLE pending_income_sync_operations; DROP TABLE incomes; DROP TABLE income_categories; DROP INDEX expenses_one_fee_per_transfer; ALTER TABLE expenses DROP COLUMN transfer_id; DROP TABLE transfers; PRAGMA user_version=3;")); result = true; } else throw Error("Unknown database operation.");',
+          'else if (command === "testDowngradeV3") { transaction(() => db.exec("DROP TABLE removed_transfers; DROP TABLE pending_budget_operations; DROP TABLE budgets; DROP TABLE pending_transaction_operations; DROP TABLE pending_transfer_operations; DROP TABLE pending_income_sync_operations; DROP TABLE incomes; DROP TABLE income_categories; DROP INDEX expenses_one_fee_per_transfer; ALTER TABLE expenses DROP COLUMN transfer_id; DROP TABLE transfers; PRAGMA user_version=3;")); result = true; } else throw Error("Unknown database operation.");',
         );
       if (storageFault.current === "account-rename")
         return source.replace(
@@ -267,7 +267,7 @@ test("setup persists offline and hands ownership to another tab", async ({
   await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱1,234.56");
   const second = await context.newPage();
   await second.goto("/");
-  await expect(second.getByRole("alert")).toContainText("Database busy");
+  await expect(second.getByRole("alert")).toContainText("Kuwi is open in another tab");
   await page.close();
   await second
     .getByRole("button", { name: "Retry opening", exact: true })
@@ -610,7 +610,7 @@ test("renaming an account leaves linked expense history and balance intact", asy
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Coffee", { exact: true })).toBeVisible();
   await expect(page.getByText(/Food · .* · Everyday/)).toBeVisible();
-  await expect(page.getByText("₱10.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("−₱10.00 PHP", { exact: true })).toBeVisible();
 });
 
 /** Finish setup with a funded Cash account for expense journeys. */
@@ -670,7 +670,7 @@ test("expense journey saves history and derives the offline account balance", as
   await expect(page.getByText("Coffee", { exact: true })).toBeVisible();
   await expect(page.getByText(/Food ·/)).toBeVisible();
   await expect(page.getByText(new RegExp(yesterday))).toBeVisible();
-  await expect(page.getByText("₱12.35", { exact: true })).toBeVisible();
+  await expect(page.getByText("−₱12.35 PHP", { exact: true })).toBeVisible();
 });
 
 test("income journey saves history and derives the account balance", async ({
@@ -878,7 +878,7 @@ test("an expense increases the amount owed on a credit account", async ({
   await expect(page.getByText("₱125.00", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Card purchase", { exact: true })).toBeVisible();
-  await expect(page.getByText("₱25.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("−₱25.00 PHP", { exact: true })).toBeVisible();
 });
 
 test("expense validation rejects zero and allows a future planned expense", async ({ page }) => {
@@ -982,7 +982,7 @@ test("a lost expense save reply retries the same operation without duplicating i
   }).toPass({ timeout: 20000 });
   await page.getByRole("button", { name: "Transaction history", exact: true }).click();
   await expect(page.getByText("Train fare", { exact: true })).toHaveCount(1);
-  await expect(page.getByText("₱10.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("−₱10.00 PHP", { exact: true })).toBeVisible();
 });
 
 test("an interrupted expense write leaves the ledger available for retry", async ({
@@ -1160,7 +1160,7 @@ test("same-currency transfer moves funds, records its fee, and reopens offline",
     await expect(page.getByRole("button", { name: "Edit Bank transfer fee to Savings", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Delete Bank transfer fee to Savings", exact: true })).toHaveCount(0);
     await expect(page.getByText(/Fees · .* · Cash/)).toBeVisible();
-    await expect(page.getByText("₱25.00", { exact: true })).toBeVisible();
+    await expect(page.getByText("Fee out: −₱25.00 PHP", { exact: true })).toBeVisible();
 
     await page.evaluate(async () => navigator.serviceWorker.ready);
     await context.close();
@@ -1182,7 +1182,7 @@ test("same-currency transfer moves funds, records its fee, and reopens offline",
     await page.getByRole("button", { name: "Transaction history", exact: true }).click();
     await expect(page.getByText("Transfer from Cash", { exact: true })).toBeVisible();
     await expect(page.getByText("Move emergency cash", { exact: true })).toBeVisible();
-    await expect(page.getByText("₱975.00", { exact: true })).toHaveCount(2);
+    await expect(page.getByText(/\+₱975\.00 PHP/, { exact: true })).toHaveCount(2);
   } finally {
     try {
       await context.close();
@@ -1849,12 +1849,17 @@ test("All activity filters every wallet and returns from a focused history row",
   await expect(page.getByText("Cash plan", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Reserve plan", { exact: true })).toHaveCount(0);
 
-  await page.getByRole("group", { name: "Filter by account" })
-    .getByRole("button", { name: "Reserve", exact: true })
-    .click();
   await page.getByRole("button", { name: "Planned", exact: true }).click();
+  const walletFilter = page.getByRole("combobox", { name: "Wallet filter", exact: true });
+  await walletFilter.selectOption({ label: "Reserve · PHP · Debit" });
   await expect(page.getByText("Reserve plan", { exact: true })).toBeVisible();
   await expect(page.getByText("Cash plan", { exact: true })).toHaveCount(0);
+  await walletFilter.selectOption({ label: "Cash · PHP · Debit" });
+  await expect(page.getByRole("button", { name: "Planned", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Cash plan", { exact: true })).toBeVisible();
+  await expect(page.getByText("Reserve plan", { exact: true })).toHaveCount(0);
+  await walletFilter.selectOption({ label: "Reserve · PHP · Debit" });
+  await expect(page.getByText("Reserve plan", { exact: true })).toBeVisible();
   const plannedRow = page.getByRole("button", { name: /Planned expense, Reserve plan/ });
   await plannedRow.click();
   await expect(page.getByRole("heading", { name: "Transaction history", exact: true })).toBeVisible();
@@ -2241,7 +2246,8 @@ test("Activity mounts a first page and reaches the oldest filtered entry", async
   await expect(page.getByRole("button", { name: "Show older activity", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Posted", exact: true }).click();
-  await page.getByRole("group", { name: "Filter by account" }).getByRole("button", { name: "Cash", exact: true }).click();
+  const walletFilter = page.getByRole("combobox", { name: "Wallet filter", exact: true });
+  await walletFilter.selectOption(accountId);
   await expect(page.getByText("60 entries · Cash", { exact: true })).toBeVisible();
   await expect.poll(() => activityRows.count()).toBe(50);
   await expect(page.getByText("Other wallet recent", { exact: true })).toHaveCount(0);

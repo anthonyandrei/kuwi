@@ -80,6 +80,7 @@ const test = base.extend({
       upgradeV7: false,
       upgradeV9: false,
       failMigrationV10: false,
+      failMigrationV11: false,
       failMigration: false,
       upgradeV8Layout: null,
     });
@@ -124,6 +125,13 @@ ${dateHelper.replace("function localDate() {", "function localDate() {\n  if (__
         source = source.replace(
           '    db.exec("PRAGMA user_version=10");',
           '    db.exec("PRAGMA user_version=10"); if(!self.__v10MigrationFailed){self.__v10MigrationFailed=true;throw Error("Simulated v10 migration failure");}',
+        );
+      }
+      if (storageFault.failMigrationV11) {
+        storageFault.failMigrationV11 = false;
+        source = source.replace(
+          '    db.exec("PRAGMA user_version=11");',
+          '    if(!self.__v11MigrationFailed){self.__v11MigrationFailed=true;throw Error("Simulated v11 migration failure");} db.exec("PRAGMA user_version=11");',
         );
       }
       if (storageFault.failExpenseSave) {
@@ -331,14 +339,14 @@ test("future entries remain planned across offline reopening and log on explicit
   await page.getByRole("button", { name: "Confirm log expense", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Expense logged");
   await expect(page.getByText("₱875.00", { exact: true })).toBeVisible();
-  await expect(page.getByText("₱125.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("−₱125.00 PHP", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Log Planned pay", exact: true }).click();
   await page.getByLabel("Actual income amount", { exact: true }).fill("147");
   await page.getByRole("button", { name: "Confirm log income", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Income logged");
   await expect(page.getByText("₱1,022.00", { exact: true })).toBeVisible();
-  await expect(page.getByText("+₱147.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("+₱147.00 PHP", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Log Still future", exact: true }).click();
   await page.getByRole("button", { name: "Confirm log expense", exact: true }).click();
   await expect(page.getByText("₱997.00", { exact: true })).toBeVisible();
@@ -351,7 +359,7 @@ test("future entries remain planned across offline reopening and log on explicit
   const download = await downloadPromise;
   const { readFile } = await import("node:fs/promises");
   const exported = JSON.parse(await readFile(await download.path(), "utf8"));
-  expect(exported.schemaVersion).toBe(10);
+  expect(exported.schemaVersion).toBe(11);
   const plannedExpense = exported.data.expenses.find(({ note }) => note === "Planned rent");
   const plannedIncome = exported.data.incomes.find(({ note }) => note === "Planned pay");
   expect(JSON.parse(exported.data.pendingSyncOperations.find(({ operation_id }) => operation_id === plannedExpense.id).request_fingerprint))
@@ -400,6 +408,53 @@ test("future entries remain planned across offline reopening and log on explicit
   await expect(page.getByText("₱997.00", { exact: true })).toBeVisible();
   await expect(page.getByText("Planned rent", { exact: true })).toBeVisible();
   await expect(page.getByText("Planned pay", { exact: true })).toBeVisible();
+});
+
+test("Activity logs planned expense and income with a focused confirmation", async ({ page, storageFault }) => {
+  storageFault.today = "2026-11-07";
+  await finishSetup(page);
+  await page.getByRole("button", { name: "View account Cash", exact: true }).click();
+  await page.getByRole("button", { name: "Add expense", exact: true }).click();
+  await page.getByLabel("Expense amount", { exact: true }).fill("125");
+  await page.getByLabel("Expense date", { exact: true }).fill("2026-11-08");
+  await page.getByLabel("Expense note", { exact: true }).fill("Activity bill");
+  await page.getByRole("button", { name: "Save expense", exact: true }).click();
+  await page.getByRole("button", { name: "Add income", exact: true }).click();
+  await page.getByLabel("Income amount", { exact: true }).fill("150");
+  await page.getByLabel("Income date", { exact: true }).fill("2026-11-08");
+  await page.getByLabel("Income note", { exact: true }).fill("Activity pay");
+  await page.getByRole("button", { name: "Save income", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Activity", exact: true }).click();
+  await page.getByRole("button", { name: "Planned", exact: true }).click();
+
+  await page.getByRole("button", { name: "Log Activity bill", exact: true }).click();
+  const confirmation = page.locator("#planned-log-confirmation");
+  await expect(confirmation).toBeVisible();
+  const expenseId = new URL(page.url()).searchParams.get("transactionId");
+  expect(expenseId).toMatch(/^expense:/);
+  await expect(confirmation).toContainText("Post ₱125.00 PHP from Cash on 2026-11-07");
+  await expect.poll(() => confirmation.evaluate((element) => document.activeElement === element)).toBe(true);
+  await page.getByRole("button", { name: "Cancel log", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe(`log-trigger-${expenseId}`);
+  await expect(page.getByRole("button", { name: "Log Activity bill", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Log Activity bill", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm log expense", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Expense logged");
+  await expect(page.getByText("−₱125.00 PHP", { exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe(`history-entry-${expenseId}`);
+
+  await page.getByRole("button", { name: "Back to all activity", exact: true }).click();
+  await page.getByRole("button", { name: "Planned", exact: true }).click();
+  await page.getByRole("button", { name: "Log Activity pay", exact: true }).click();
+  await expect(confirmation).toBeVisible();
+  const incomeId = new URL(page.url()).searchParams.get("transactionId");
+  expect(incomeId).toMatch(/^income:/);
+  await expect(confirmation).toContainText("Post the amount received to Cash on 2026-11-07");
+  await expect(page.getByLabel("Actual income amount", { exact: true })).toBeVisible();
+  await page.getByLabel("Actual income amount", { exact: true }).fill("147");
+  await page.getByRole("button", { name: "Confirm log income", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Income logged");
+  await expect(page.getByText("+₱147.00 PHP", { exact: true })).toBeVisible();
 });
 
 test("a future expense retry after its due date keeps the original planned intent", async ({
@@ -685,7 +740,7 @@ test("a populated v7 database migrates to planned transactions with receipts int
   const download = await downloadPromise;
   const { readFile } = await import("node:fs/promises");
   const backup = JSON.parse(await readFile(await download.path(), "utf8"));
-  expect(backup.schemaVersion).toBe(10);
+  expect(backup.schemaVersion).toBe(11);
   expect(backup.data.expenses).toEqual([
     expect.objectContaining({ id: "legacy-expense", planned: 0, planned_amount_minor: null }),
   ]);
@@ -714,7 +769,7 @@ test("a populated currency-aware v8 store keeps transfer amounts and canonical r
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
   const backup = JSON.parse(await readFile(await (await downloadPromise).path(), "utf8"));
-  expect(backup.schemaVersion).toBe(10);
+  expect(backup.schemaVersion).toBe(11);
   expect(backup.data.transfers).toEqual([
     expect.objectContaining({
       id: "legacy-fx",
@@ -745,7 +800,7 @@ test("a populated planned v8 store gains currency columns without losing planned
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
   const backup = JSON.parse(await readFile(await (await downloadPromise).path(), "utf8"));
-  expect(backup.schemaVersion).toBe(10);
+  expect(backup.schemaVersion).toBe(11);
   expect(backup.data.expenses).toEqual([
     expect.objectContaining({ id: "legacy-expense", planned: 1, planned_amount_minor: 1200 }),
   ]);
@@ -796,7 +851,7 @@ test("a failed v10 migration preserves populated v9 finance data for a later ret
   await openDataManagement(page);
   await page.getByRole("button", { name: "Export backup", exact: true }).click();
   const backup = JSON.parse(await readFile(await (await downloadPromise).path(), "utf8"));
-  expect(backup.schemaVersion).toBe(10);
+  expect(backup.schemaVersion).toBe(11);
   expect(backup.data.profiles[0].monthly_cycle_start_day).toBe(1);
   expect(backup.data.expenses.map(({ id }) => id)).toContain("legacy-expense");
   expect(backup.data.incomes.map(({ id }) => id)).toContain("legacy-income");
@@ -807,6 +862,29 @@ test("a failed v10 migration preserves populated v9 finance data for a later ret
     operation_type: "log",
     transaction_id: "legacy-expense",
   }));
+});
+
+test("a failed v11 migration preserves populated finance data for a later retry", async ({ page, storageFault }) => {
+  storageFault.upgradeV9 = true;
+  storageFault.failMigrationV11 = true;
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("Simulated v11 migration failure");
+  await page.reload();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Wallet", exact: true }).click();
+  await expect(page.getByRole("button", { name: "View account Cash", exact: true })).toContainText("₱908.00");
+  await page.getByRole("button", { name: "View account Cash", exact: true }).click();
+  await page.getByRole("button", { name: "Transaction history", exact: true }).click();
+  await expect(page.getByText("Legacy coffee", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Back to account", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Wallet", exact: true }).click();
+  const downloadPromise = page.waitForEvent("download");
+  await openDataManagement(page);
+  await page.getByRole("button", { name: "Export backup", exact: true }).click();
+  const backup = JSON.parse(await readFile(await (await downloadPromise).path(), "utf8"));
+  expect(backup.schemaVersion).toBe(11);
+  expect(backup.data.removedTransfers).toEqual([]);
+  expect(backup.data.transfers).toHaveLength(1);
+  expect(backup.data.expenses.map(({ id }) => id)).toContain("legacy-expense");
 });
 
 test("planned expense and income edits keep balances exact through due dates and deletion", async ({
@@ -921,7 +999,7 @@ test("planned logging rolls back and a retry or lost reply posts once", async ({
   await page.getByRole("button", { name: "Log Reply to retry", exact: true }).click();
   await page.getByRole("button", { name: "Confirm log expense", exact: true }).click();
   await expect(page.getByText("₱1,122.00", { exact: true })).toBeVisible();
-  await expect(page.getByText("₱25.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("−₱25.00 PHP", { exact: true })).toBeVisible();
 });
 
 test("history filters posted and planned entries across the account selector", async ({ page, storageFault }) => {
