@@ -77,7 +77,10 @@ export function AccountEditor({
         {shown ? "Close" : "Add account"}
       </Button>
       {shown && (
-        <form className="mt-5 grid gap-4 rounded-2xl bg-[#f4f7f1] p-4 sm:grid-cols-2" onSubmit={submit}>
+        <form
+          className="account-editor-form mt-5 grid gap-4 rounded-2xl p-4 sm:grid-cols-2"
+          onSubmit={submit}
+        >
           <ProviderPicker
             selected={provider}
             onChoose={(key, name) => {

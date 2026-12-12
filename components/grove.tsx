@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { lastWeek } from "@/src/dates";
@@ -141,9 +141,15 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
     };
   }, []);
   const [view, setView] = useState("Home");
+  const previousView = useRef("Home");
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
   const [privateMode, hide] = useState(false);
   const [appearance, setAppearance] = useState("system");
   const [mobileEntry, open] = useState(false);
+  const previousMobileEntry = useRef(false);
+  const addExpenseRef = useRef<HTMLButtonElement | null>(null);
+  const amountRef = useRef<HTMLInputElement | null>(null);
+  const dateRef = useRef<HTMLInputElement | null>(null);
   const [query, search] = useState("");
   const [filter, filterAccount] = useState("");
   const [categoryFilter, filterCategory] = useState("");
@@ -155,6 +161,19 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
   const [note, setNote] = useState("");
   const [amount, setAmount] = useState("");
   const [validation, warn] = useState("");
+  const [invalidField, setInvalidField] = useState<"amount" | "date" | null>(null);
+  useEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
+    headingRef.current?.focus();
+  }, [view]);
+  useEffect(() => {
+    if (previousMobileEntry.current === mobileEntry) return;
+    previousMobileEntry.current = mobileEntry;
+    if (!window.matchMedia("(max-width: 1023px)").matches) return;
+    if (mobileEntry) amountRef.current?.focus();
+    else addExpenseRef.current?.focus();
+  }, [mobileEntry]);
   const source = accounts.find((a) => a.id === pay) ?? accounts[0];
   const currency = profile.preferredCurrency;
   const code = source?.currencyCode ?? currency;
@@ -199,28 +218,55 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
     setNote("");
     setDate(today);
     warn("");
+    setInvalidField(null);
+  }
+  function updateAmount(next: string) {
+    setAmount(next);
+    const nextValue = calculateExpense(next, code);
+    if (invalidField === "amount" && nextValue !== null && nextValue > 0) {
+      warn("");
+      setInvalidField(null);
+    }
+  }
+  function focusInvalidField(field: "amount" | "date") {
+    window.requestAnimationFrame(() => {
+      const input = field === "amount" ? amountRef.current : dateRef.current;
+      input?.scrollIntoView({ block: "center" });
+      input?.focus();
+    });
   }
   function key(k: string) {
-    warn("");
-    if (k === "C") setAmount("");
-    else if (k === "⌫") setAmount(amount.slice(0, -1));
+    if (k === "C") updateAmount("");
+    else if (k === "⌫") updateAmount(amount.slice(0, -1));
     else if (k === "=") {
-      if (value === null) warn("Check the calculation.");
-      else
-        setAmount(
+      if (value === null) {
+        warn("Check the calculation.");
+        setInvalidField("amount");
+        focusInvalidField("amount");
+      } else
+        updateAmount(
           (BigInt(value) / 10n ** BigInt(currencyPrecision[code])).toString() +
             (currencyPrecision[code] ? "." + String(value % 100).padStart(2, "0") : ""),
         );
-    } else if (amount.length < 64) setAmount(amount + k);
+    } else if (amount.length < 64) updateAmount(amount + k);
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    if (!source || !category || !value || !date || date > today) {
-      warn("Check the amount, account, category and date.");
+    if (!amount.trim() || value === null || value <= 0) {
+      warn("Enter a valid amount greater than zero.");
+      setInvalidField("amount");
+      focusInvalidField("amount");
+      return;
+    }
+    if (!source || !category || !date || date > today) {
+      warn("Choose a date today or earlier.");
+      setInvalidField("date");
+      focusInvalidField("date");
       return;
     }
     warn("");
+    setInvalidField(null);
     notify("");
     if (
       await save({
@@ -246,7 +292,9 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
       ))}
       <button
         className="mobile add"
+        ref={addExpenseRef}
         aria-label="Add expense"
+        type="button"
         onClick={() => {
           notify("");
           open(true);
@@ -365,39 +413,54 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
           <>
             <section className="landscape">
               <div className="heading">
-                <h1>Hi, {profile.preferredName}</h1>
+                <h1 ref={headingRef} tabIndex={-1}>Hi, {profile.preferredName}</h1>
                 {visibility}
               </div>
               {worth}
             </section>
             <div className="mobile">{list}</div>
-            <div className="spending">
-              <div>
-                <small>Last 7 days · {currency}</small>
-                <strong>
-                  {Number.isSafeInteger(weekly) ? money(weekly, currency) : "Out of range"}
-                </strong>
-              </div>
-              <div className="bars">
-                {week.map((d, i) => (
-                  <button
-                    key={d}
-                    aria-label={d + " " + money(totals[i], currency)}
-                    onClick={() => {
-                      go("Activity");
-                      filterDay(d);
-                    }}
-                  >
-                    <i
-                      style={{
-                        height: privateMode
-                          ? 12
-                          : Math.max(3, (48 * totals[i]) / Math.max(...totals, 1)),
-                      }}
-                    />
-                    {new Date(d + "T12:00:00").toLocaleDateString("en", { weekday: "short" })}
-                  </button>
-                ))}
+            <div className="spending-container">
+              <div className="spending">
+                <div>
+                  <small>Last 7 days · {currency}</small>
+                  <strong>
+                    {Number.isSafeInteger(weekly) ? money(weekly, currency) : "Out of range"}
+                  </strong>
+                </div>
+                <div className="bars">
+                  {week.map((d, i) => {
+                    const chartDate = new Date(d + "T12:00:00Z");
+                    const accessibleDate = chartDate.toLocaleDateString("en-US", {
+                      weekday: "long",
+                      month: "long",
+                      day: "numeric",
+                      year: "numeric",
+                      timeZone: "UTC",
+                    });
+                    return (
+                      <button
+                        key={d}
+                        aria-label={`${accessibleDate} · ${money(totals[i], currency)}`}
+                        onClick={() => {
+                          go("Activity");
+                          filterDay(d);
+                        }}
+                      >
+                        <i
+                          style={{
+                            height: privateMode
+                              ? 12
+                              : Math.max(3, (48 * totals[i]) / Math.max(...totals, 1)),
+                          }}
+                        />
+                        {chartDate.toLocaleDateString("en", {
+                          weekday: "short",
+                          timeZone: "UTC",
+                        })}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
             <div className="heading">
@@ -409,7 +472,7 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
         ) : (
           <>
             <div className="heading">
-              <h1>{view}</h1>
+              <h1 ref={headingRef} tabIndex={-1}>{view}</h1>
               {visibility}
             </div>
             {view === "Wallet" && (
@@ -515,18 +578,23 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
             className="expression"
             name="amount"
             aria-label="Amount or calculation"
+            aria-invalid={invalidField === "amount" ? true : undefined}
+            aria-describedby={invalidField === "amount" ? "expense-validation" : undefined}
             inputMode="none"
             maxLength={64}
             placeholder="Enter amount"
+            ref={amountRef}
             value={amount}
-            onChange={(e) => {
-              setAmount(e.target.value);
-              warn("");
-            }}
+            onChange={(e) => updateAmount(e.target.value)}
           />
           <output aria-live="polite">
             {amount && value === null ? "…" : formatMinorUnits(value ?? 0, code)} <small>{code}</small>
           </output>
+          {validation && invalidField === "amount" && (
+            <p className="expense-validation" id="expense-validation">
+              {validation}
+            </p>
+          )}
           <label className="pay">
             {source && <Bank account={source} />}Pay from
             <select
@@ -593,9 +661,23 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
                 type="date"
                 required
                 max={today}
+                aria-invalid={invalidField === "date" ? true : undefined}
+                aria-describedby={invalidField === "date" ? "expense-validation" : undefined}
+                ref={dateRef}
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  if (invalidField === "date") {
+                    warn("");
+                    setInvalidField(null);
+                  }
+                }}
               />
+              {validation && invalidField === "date" && (
+                <p className="expense-validation" id="expense-validation">
+                  {validation}
+                </p>
+              )}
             </label>
             <label>
               Note
@@ -639,7 +721,7 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
               </button>
             ))}
           </div>
-          {(validation || error) && <p role="alert">{validation || error}</p>}
+          {error && !validation && <p className="expense-save-error" role="status">{error}</p>}
           <button className="save" type="submit">
             {busy ? "Saving…" : "Save expense"}
           </button>
