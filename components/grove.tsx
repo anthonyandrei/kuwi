@@ -161,7 +161,7 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
   const [note, setNote] = useState("");
   const [amount, setAmount] = useState("");
   const [validation, warn] = useState("");
-  const [invalidField, setInvalidField] = useState<"amount" | "date" | null>(null);
+  const [invalidField, setInvalidField] = useState<"amount" | "date" | "form" | null>(null);
   useEffect(() => {
     if (previousView.current === view) return;
     previousView.current = view;
@@ -228,6 +228,12 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
       setInvalidField(null);
     }
   }
+  function clearSelectionValidation() {
+    if (invalidField === "form") {
+      warn("");
+      setInvalidField(null);
+    }
+  }
   function focusInvalidField(field: "amount" | "date") {
     window.requestAnimationFrame(() => {
       const input = field === "amount" ? amountRef.current : dateRef.current;
@@ -259,7 +265,17 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
       focusInvalidField("amount");
       return;
     }
-    if (!source || !category || !date || date > today) {
+    if (!source) {
+      warn("Choose an account before saving.");
+      setInvalidField("form");
+      return;
+    }
+    if (!category) {
+      warn("Choose a category before saving.");
+      setInvalidField("form");
+      return;
+    }
+    if (!date || date > today) {
       warn("Choose a date today or earlier.");
       setInvalidField("date");
       focusInvalidField("date");
@@ -610,6 +626,7 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
                   return;
                 if (next.currencyCode !== code) setAmount("");
                 setPay(next.id);
+                clearSelectionValidation();
               }}
             >
               {accounts.map((a) => (
@@ -632,7 +649,10 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
                   type="button"
                   key={c.id}
                   aria-pressed={category === c.id}
-                  onClick={() => setCategory(c.id)}
+                  onClick={() => {
+                    setCategory(c.id);
+                    clearSelectionValidation();
+                  }}
                 >
                   <Icon name={c.label} />
                   {c.label}
@@ -644,7 +664,10 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
               Category
               <select
                 value={category}
-                onChange={(e) => setCategory(categories[e.target.selectedIndex].id)}
+                onChange={(e) => {
+                  setCategory(categories[e.target.selectedIndex].id);
+                  clearSelectionValidation();
+                }}
               >
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -653,6 +676,11 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
                 ))}
               </select>
             </label>
+          )}
+          {validation && invalidField === "form" && (
+            <p className="expense-validation" role="alert">
+              {validation}
+            </p>
           )}
           <div className="meta">
             <label>
