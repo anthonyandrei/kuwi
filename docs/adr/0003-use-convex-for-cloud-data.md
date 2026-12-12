@@ -15,7 +15,9 @@ workflow; comparative speed and larger free allowances are not established.
 
 Durable on-device persistence and reconciliation still need a separate design;
 reactive cloud queries alone do not establish offline usability. Keep the
-accepted ₱0/month starting budget and do not create a cloud deployment yet.
+accepted ₱0/month starting budget. A cloud development deployment was
+configured on 2026-12-12 for local development of Kuwi Online. Production
+authentication and deployment remain separate operational steps.
 
 This supersedes [ADR-0002](0002-use-supabase-postgresql-for-cloud-data.md).
 

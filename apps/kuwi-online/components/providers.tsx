@@ -13,13 +13,17 @@ export function AppProviders({ children }: { children: ReactNode }) {
     [convexUrl],
   );
 
-  if (!publishableKey || !convex) return children;
+  if (!publishableKey) return children;
+
+  const app = convex ? (
+    <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
+      {children}
+    </ConvexProviderWithClerk>
+  ) : children;
 
   return (
     <ClerkProvider publishableKey={publishableKey}>
-      <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
-        {children}
-      </ConvexProviderWithClerk>
+      {app}
     </ClerkProvider>
   );
 }

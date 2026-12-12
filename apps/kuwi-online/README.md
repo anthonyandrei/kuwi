@@ -23,7 +23,7 @@ reactive balance updates are implemented here. Use `/preview` in development for
    pnpm --filter @kuwi/online dev
    ```
 
-5. Open <http://127.0.0.1:4184>, create a user, and complete the first-run
+5. Open <http://localhost:4184>, create a user, and complete the first-run
    profile and account setup.
 
 The app shows a setup message when its Clerk or Convex settings are missing.
