@@ -115,6 +115,14 @@ function Bank({ account }: { account: Account }) {
   );
 }
 
+function ExpenseValidation({ message }: { message: string }) {
+  return (
+    <p className="expense-validation" id="expense-validation">
+      {message}
+    </p>
+  );
+}
+
 type Props = {
   ledger: Ledger;
   today: string;
@@ -623,9 +631,7 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
             {amount && value === null ? "…" : formatMinorUnits(value ?? 0, code)} <small>{code}</small>
           </output>
           {validation && invalidField === "amount" && (
-            <p className="expense-validation" id="expense-validation">
-              {validation}
-            </p>
+            <ExpenseValidation message={validation} />
           )}
           <label className="pay">
             {source && <Bank account={source} />}Pay from
@@ -661,9 +667,7 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
             </small>
           )}
           {validation && invalidField === "account" && (
-            <p className="expense-validation" id="expense-validation">
-              {validation}
-            </p>
+            <ExpenseValidation message={validation} />
           )}
           <div
             className="picks"
@@ -713,9 +717,7 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
             </label>
           )}
           {validation && invalidField === "category" && (
-            <p className="expense-validation" id="expense-validation">
-              {validation}
-            </p>
+            <ExpenseValidation message={validation} />
           )}
           <div className="meta">
             <label>
@@ -737,9 +739,7 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
                 }}
               />
               {validation && invalidField === "date" && (
-                <p className="expense-validation" id="expense-validation">
-                  {validation}
-                </p>
+                <ExpenseValidation message={validation} />
               )}
             </label>
             <label>
