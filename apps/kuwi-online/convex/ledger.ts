@@ -1,3 +1,4 @@
+import { provider } from "./schema";
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { assertLedgerOwner, requireLedgerOwner } from "./authorization";
@@ -33,8 +34,8 @@ function requireTrimmed(value: string, fieldName: string, maxLength: number): st
 }
 
 export const getLedger = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { spendingStart: v.optional(v.string()) },
+  handler: async (ctx, args) => {
     const ownerId = await requireLedgerOwner(ctx.auth);
     const profile = await ctx.db
       .query("profiles")
@@ -89,6 +90,7 @@ export const getLedger = query({
       return {
         id: account._id,
         name: account.name,
+        provider: account.provider ?? null,
         accountType: account.accountType,
         currencyCode: account.currencyCode,
         creditLimitMinor: account.creditLimitMinor ?? null,
@@ -128,7 +130,23 @@ export const getLedger = query({
       planned: expense.planned,
     })));
 
+    // The activity feed is capped. Sum the full balance inputs for the chart.
+    const daily = new Map<string, number>();
+    const start = args.spendingStart;
+    if (start && isValidDateOnly(start)) {
+      for (const { account, expenses } of accountDetails) {
+        if (account.currencyCode !== profile.preferredCurrency) continue;
+        for (const row of expenses) {
+          if (row.planned || row.date < start) continue;
+          const next = (daily.get(row.date) ?? 0) + row.amountMinor;
+          if (!Number.isSafeInteger(next)) throw new Error("Spending exceeds the supported range.");
+          daily.set(row.date, next);
+        }
+      }
+    }
+
     return {
+      daily: Object.fromEntries(daily),
       profile: {
         preferredName: profile.preferredName,
         preferredCurrency: profile.preferredCurrency,
@@ -150,6 +168,7 @@ export const completeSetup = mutation({
     preferredName: v.string(),
     preferredCurrency: v.union(...currencies.map((currency) => v.literal(currency))),
     accountName: v.string(),
+    provider: v.optional(provider),
     accountType: v.union(...accountTypes.map((type) => v.literal(type))),
     currencyCode: v.union(...currencies.map((currency) => v.literal(currency))),
     openingBalanceMinor: v.number(),
@@ -180,6 +199,7 @@ export const completeSetup = mutation({
     const accountId = await ctx.db.insert("accounts", {
       ownerId,
       name: accountName,
+      ...(args.provider ? { provider: args.provider } : {}),
       accountType: args.accountType,
       currencyCode: args.currencyCode,
       ...(args.accountType === "credit" ? { creditLimitMinor: args.creditLimitMinor ?? 0 } : {}),
@@ -204,6 +224,7 @@ export const createAccount = mutation({
   args: {
     operationId: v.string(),
     name: v.string(),
+    provider: v.optional(provider),
     accountType: v.union(...accountTypes.map((type) => v.literal(type))),
     currencyCode: v.union(...currencies.map((currency) => v.literal(currency))),
     openingBalanceMinor: v.number(),
@@ -228,6 +249,7 @@ export const createAccount = mutation({
       args.currencyCode,
       args.openingBalanceMinor,
       args.accountType === "credit" ? creditLimitMinor : null,
+      ...(args.provider ? [args.provider] : []),
     ]);
     const existing = await ctx.db
       .query("accountOperations")
@@ -245,6 +267,7 @@ export const createAccount = mutation({
     const accountId = await ctx.db.insert("accounts", {
       ownerId,
       name,
+      ...(args.provider ? { provider: args.provider } : {}),
       accountType: args.accountType,
       currencyCode: args.currencyCode,
       ...(args.accountType === "credit" ? { creditLimitMinor } : {}),

@@ -1,54 +1,37 @@
 # Kuwi
 
-Kuwi has a local finance app and an online replacement in its first delivery
-stage. The local app works without an account. The online app uses Clerk sign-in
-and a Convex ledger so the same user can continue on another device.
+Kuwi tracks personal spending in a browser. The Next.js app lives in
+[apps/kuwi-online](apps/kuwi-online/README.md).
 
-## Run the app
+## Run locally
 
-Install the dependencies from the repository root:
+Use Node.js 24 and the pnpm version pinned in the root package manifest.
 
 ```sh
 pnpm install
+pnpm dev
 ```
 
-For the Expo web development server, run:
+Open [the development preview](http://localhost:4184/preview) to try Grove with
+sample accounts, expenses and budgets. Changes live in memory until reload.
+Production builds return 404 for this route.
 
-```sh
-pnpm --filter @kuwi/app start
-```
+## Kuwi online
 
-Open the local URL printed by Expo.
+Follow the [Clerk and Convex setup](apps/kuwi-online/README.md) to use your
+own ledger at [localhost:4184](http://localhost:4184/). Start Convex alongside
+the web server with `pnpm --filter @kuwi/online exec convex dev`.
 
-## Run Kuwi online
+## Verification
 
-The online app is in `apps/kuwi-online`. It requires Clerk and Convex settings.
-Follow [its setup guide](apps/kuwi-online/README.md), copy
-`apps/kuwi-online/.env.example` to `apps/kuwi-online/.env.local`, and add the
-project values before starting the dev server. Then run:
+Install Chromium with `pnpm exec playwright install chromium`. Stop the local
+dev server before `pnpm check` so browser tests can start with blank credentials.
+The check runs lint, TypeScript, a production build, ledger and Convex tests,
+and browser tests. Use `pnpm start` to run the production build.
 
-```sh
-pnpm --filter @kuwi/online dev
-```
+For Vercel, select the Next.js preset and set the project root to
+`apps/kuwi-online`. Configure the production environment and publish the
+matching Convex schema and functions before serving the app.
 
-Open <http://127.0.0.1:4184>. The local app remains available while the online
-replacement gains the remaining finance workflows.
-
-To try the built app, including its offline support, build and serve the static
-export:
-
-```sh
-pnpm --filter @kuwi/app build
-node apps/kuwi/scripts/serve.mjs
-```
-
-Then open <http://127.0.0.1:4183>. Stop the server with Ctrl+C.
-
-## Project commands
-
-- `pnpm check` runs lint, TypeScript, builds, and browser tests for both apps.
-- `pnpm test` runs the product browser tests. Build the app first with
-  `pnpm --filter @kuwi/app build`.
-
-See [the app README](apps/kuwi/README.md) for test setup, storage details,
-iOS Simulator notes, and deployment instructions.
+See [product scope](docs/product-scope.md), [Grove](DESIGN.md), and
+[the client retirement decision](docs/adr/0010-retire-the-local-client.md).

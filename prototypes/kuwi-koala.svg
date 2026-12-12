@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 206" role="img" aria-label="Kuwi, a koala with a leaf sprout and a yellow satchel">
+<style>
+.kuwi .shut,.kuwi .joy{display:none}
+.kuwi.sleep .open,.kuwi.milestone .open,.kuwi.milestone .shut{display:none}
+.kuwi.sleep:not(.milestone) .shut,.kuwi.milestone .joy{display:inline}
+@media(prefers-reduced-motion:no-preference){
+.kuwi .paw{transform-origin:54px 131px}
+.kuwi.wave .paw,.kuwi.milestone .paw{animation:hello .26s ease-in-out 4 alternate}
+.kuwi .faceGroup{transform-origin:90px 110px}
+.kuwi.saved .faceGroup{animation:thanks .64s ease-in-out}
+.kuwi.milestone .sprout{transform-origin:94px 46px;animation:leafPop .7s ease-out}
+.kuwi .open{transform-origin:91px 85px;animation:eyeBlink 6s infinite}
+@keyframes hello{to{transform:rotate(-24deg)}}
+@keyframes thanks{40%{transform:translateY(5px) rotate(-7deg)}}
+@keyframes leafPop{45%{transform:scale(1.25) rotate(9deg)}}
+@keyframes eyeBlink{0%,72%,76%,100%{transform:scaleY(1)}74%{transform:scaleY(.05)}}
+}
+</style>
+<g class="kuwi wave" fill="#98A3BA" stroke="#303044" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M57 110Q43 132 41 166C38 202 136 207 140 171Q145 131 118 107Z"/>
+<ellipse fill="#F9E8CF" stroke="none" cx="87" cy="152" rx="26" ry="33"/>
+<g fill="#FFBD2E">
+<path d="M57 111Q69 135 102 150L110 141Q84 129 70 108Z"/>
+<g transform="rotate(-9 123 161)">
+<rect x="94" y="142" width="55" height="42" rx="15"/>
+<path d="M99 147Q97 136 114 136H132Q151 136 148 154Q147 163 124 163T99 147Z"/>
+<circle cx="124" cy="156" r="3" fill="#f6a927" stroke-width="2.5"/>
+</g></g>
+<path d="M119 111Q138 117 135 133C131 151 93 143 100 129Q102 122 114 122"/>
+<path d="M108 135q-4 2-3 5" fill="none" stroke-width="2.6"/>
+<g class="faceGroup">
+<g class="sprout" fill="#94BA38">
+<path d="M92 41Q68 41 64 19Q84 14 93 31Q103 9 124 11Q125 35 100 38L98 48H92Z"/>
+<path d="M77 26Q90 32 94 42Q99 29 111 22" fill="none" stroke-width="2.4"/>
+</g>
+<path d="M76 47C57 12 6 33 9 73Q10 100 46 102L60 90M111 49C137 17 177 41 171 78Q165 111 130 104L118 75"/>
+<g stroke="none" fill="#F9E8CF">
+<path d="M61 55C54 41 32 42 34 54C19 52 17 70 26 73Q21 85 34 84Q34 94 49 90Z"/>
+<path d="M124 56C135 41 154 48 151 60C166 59 165 78 156 79Q159 91 149 89Q146 98 133 94Z"/>
+</g>
+<path d="M56 63Q62 53 74 47Q96 39 117 51Q136 62 137 88C138 115 115 121 88 119Q42 117 44 89Q44 75 56 63Z" stroke="none"/>
+<path d="M71 48Q90 41 115 51M54 68C34 100 50 119 89 119Q148 123 134 75" fill="none"/>
+<g fill="#FFB190" stroke="none"><ellipse cx="62" cy="94" rx="6" ry="3.5"/><ellipse cx="121" cy="96" rx="6" ry="3.5"/></g>
+<g fill="#FFB190" stroke="none"><ellipse cx="62" cy="94" rx="6" ry="3.5"/><ellipse cx="121" cy="96" rx="6" ry="3.5"/></g>
+<g fill="#FFB190" stroke="none"><ellipse cx="62" cy="94" rx="6" ry="3.5"/><ellipse cx="121" cy="96" rx="6" ry="3.5"/></g>
+<g fill="#303044" stroke="none">
+<g class="open"><circle cx="69" cy="84" r="4.6"/><circle cx="113" cy="87" r="4.6"/></g>
+<path d="M81 87C81 71 99 65 101 86Q102 97 91 97Q80 97 81 87"/>
+</g>
+<path class="shut" d="M63 84q5 5 11 0m33 2q5 5 11 0" fill="none" stroke-width="3"/>
+<path class="joy" d="M63 86q5-8 11 0m33 2q5-8 11 0" fill="none" stroke-width="3"/>
+<path d="M83 102q6 7 13 1" fill="none" stroke-width="3.6"/>
+</g>
+<g class="paw">
+<path d="M54 138C38 132 23 107 38 99Q54 90 61 122" />
+<g fill="#F9E8CF" stroke="none"><ellipse cx="44" cy="113" rx="6" ry="5"/><circle cx="37" cy="107" r="2.1"/><circle cx="42" cy="103" r="2.3"/><circle cx="48" cy="105" r="2.1"/></g>
+</g>
+<g transform="rotate(-21 53 177)">
+<ellipse cx="53" cy="177" rx="21" ry="23"/>
+<g fill="#F9E8CF" stroke="none"><ellipse cx="53" cy="182" rx="10.5" ry="11"/><ellipse cx="43" cy="168" rx="3.5" ry="4"/><ellipse cx="53" cy="164" rx="3.5" ry="4"/><ellipse cx="63" cy="168" rx="3.5" ry="4"/></g></g>
+<g transform="rotate(20 100 183)">
+<ellipse cx="100" cy="183" rx="17" ry="18"/>
+<g fill="#F9E8CF" stroke="none"><ellipse cx="100" cy="187" rx="8.2" ry="8.8"/><circle cx="92" cy="176" r="2.8"/><circle cx="100" cy="173" r="2.8"/><circle cx="108" cy="176" r="2.8"/></g></g>
+</g></svg>

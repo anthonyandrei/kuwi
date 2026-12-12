@@ -88,3 +88,14 @@ test("keeps pending operation IDs across reloads and separates users and operati
   clearPendingOperationId(storage, "user-a", "expense", expenseId);
   assert.equal(getOrCreatePendingOperationId(storage, "user-a", "expense", createId), "operation-4");
 });
+
+import { calculateExpense } from "../src/calculator.ts";
+
+test("expense calculations round once at the account precision", () => {
+  assert.equal(calculateExpense("125+80/2", "PHP"), 16500);
+  assert.equal(calculateExpense("1/3*3", "PHP"), 100);
+  assert.equal(calculateExpense("5/2", "JPY"), 3);
+  for (const invalid of ["2/0","2-3","1+","2.005","9999999999*9999999999"]) {
+    assert.equal(calculateExpense(invalid, "PHP"), null);
+  }
+});

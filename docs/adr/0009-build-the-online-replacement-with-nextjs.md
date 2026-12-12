@@ -6,6 +6,8 @@ status: accepted
 
 Accepted: 2026-12-12
 
+[ADR-0010](0010-retire-the-local-client.md) supersedes the parallel rollout.
+
 Kuwi needs a browser app that opens the same ledger on different devices. Build
 the online replacement in `apps/kuwi-online` with Next.js, Clerk sign-in, and a
 Convex ledger. Require an internet connection for this app. Each ledger starts

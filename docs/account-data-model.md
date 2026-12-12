@@ -2,9 +2,9 @@
 
 Updated: 2026-11-08
 
-This document records the local SQLite model and the account behavior currently
-implemented in `apps/kuwi`. It is the review point for later account and finance
-work.
+The retired Expo client used this SQLite model. For the active app, see
+[the Convex schema](../apps/kuwi-online/convex/schema.ts) and
+[ADR-0010](adr/0010-retire-the-local-client.md).
 
 ## Reference basis and limits
 

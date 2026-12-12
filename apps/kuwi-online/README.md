@@ -1,10 +1,9 @@
 # Kuwi online
 
-This Next.js app is the cross-device replacement in its first delivery stage.
+Kuwi uses Next.js for phone and desktop browsers.
 It requires a Clerk sign-in and a working Convex connection. It starts with an
 empty ledger. Account setup, Debit/Assets/Credit accounts, expense entry, and
-reactive balance updates are implemented here. The existing local app remains
-available until the online app covers its finance workflows.
+reactive balance updates are implemented here. Use `/preview` in development for an in-memory sample ledger.
 
 ## Configure Clerk and Convex
 
@@ -55,6 +54,6 @@ pnpm --filter @kuwi/online test:e2e
 pnpm --filter @kuwi/online build
 ```
 
-The browser test checks the missing-configuration page. The cross-device
+Browser tests cover missing configuration and sample ledger workflows. The cross-device
 journey requires working Clerk and Convex projects and is not part of the
 automated local suite.

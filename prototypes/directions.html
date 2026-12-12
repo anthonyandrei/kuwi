@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kuwi · Design studies</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:15px system-ui,sans-serif;color:var(--foreground,#24312d)}
+button,input,select{font:inherit;color:inherit;background:none;border:0;min-width:0}
+button{cursor:pointer;min-height:44px;padding:0 10px;font-weight:600}
+button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #659cd9;outline-offset:-3px}
+#choices,main,footer{max-width:412px;margin:auto}
+#choices,nav,.row,header,.split,label,.bars,.line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#choices{gap:0;padding-bottom:10px;font-size:13px}
+#choices button{flex:1;padding:0;border-bottom:2px solid var(--border,#ddd);opacity:.7}
+#choices [aria-pressed=true]{opacity:1;border-color:currentColor}
+main{--paper:#f8faf5;--ink:#123426;--soft:#e8eee6;--grey:#556b61;--accent:#b5f784;--key:#163e2c;background:var(--paper);color:var(--ink);overflow:hidden;border-radius:26px;min-height:692px;display:flex;flex-direction:column;font-variant-numeric:tabular-nums;box-shadow:inset 0 0 0 1px #7772}
+main.day{--paper:#fff8ec;--ink:#47291f;--soft:#f5e9d9;--grey:#785846;--accent:#ffba77;--key:#6d3527}
+main.book{--paper:#faf9f6;--ink:#182740;--grey:#586579;--soft:#e8ebf1;--accent:#c1d3ff;--key:#203964;border-radius:12px}
+header{padding:18px 20px 8px;min-height:70px}
+strong{font-weight:650}
+small{display:block;color:var(--grey);font-size:12px;font-weight:500;margin-top:3px}
+svg{width:21px;height:21px;flex:none;vertical-align:middle}
+.face{width:45px;height:43px}
+header .line{justify-content:flex-start}
+header button,.close{background:var(--soft);border-radius:50%;width:44px}
+h1,h2,p{margin:0}
+h1{font-size:26px;letter-spacing:-1px}
+h2{font-size:17px;letter-spacing:-.5px}
+.pad{padding:0 21px}
+.hero{padding:18px 21px 22px}
+.big{font-size:clamp(29px,10vw,42px);font-weight:600;letter-spacing:-.055em;line-height:1.28;margin:4px 0}
+.big em{font:600 13px system-ui;letter-spacing:0}
+.hero button,.split button{font-size:13px;padding:0 2px}
+.panel{background:var(--key);color:white;margin:0 17px 10px;border-radius:22px;padding:17px 19px}
+.panel small{color:#c1d4ca;margin:0}
+.panel strong{font-size:21px;letter-spacing:-.6px}
+.bars{height:74px;align-items:end;gap:6px;margin-top:12px}
+.bar{flex:1;display:grid;justify-items:center;gap:5px;font-size:10px;color:#d6e6df}
+.bar i{background:#70967f;width:100%;border-radius:5px}
+.bar:last-child i{background:var(--accent)}
+.split{min-height:49px}
+.row{min-height:61px;justify-content:flex-start;font-size:14px}
+.row>div{min-width:0;overflow-wrap:anywhere}.row+.row{border-top:1px solid #7772}
+.row b{margin-left:auto;font-weight:600;white-space:nowrap}
+.badge{display:grid;place-items:center;border-radius:50%;width:39px;height:39px;flex:none;color:#263d32}
+nav{margin:auto 16px 15px;padding-top:18px;gap:6px}
+nav button{display:grid;justify-items:center;align-content:center;gap:3px;font-size:11px;flex:1;border-radius:18px;height:54px}
+nav .active{background:var(--soft)}
+nav .add,.save{background:var(--key);color:white}
+nav .add{flex:0 0 54px;border-radius:50%}
+.grove nav .add{background:var(--accent);color:var(--ink)}
+.scene{background:#ffe1b8;position:relative;overflow:hidden;padding:18px 21px 96px}
+.scene>svg{position:absolute;bottom:0;left:0;width:100%;height:auto}
+.day .big{font-weight:750}
+.day .row .badge{border-radius:13px}
+.day nav{background:var(--soft);border-radius:25px;padding:5px}
+.day nav .active{background:var(--paper)}
+.day .hero{padding:0 21px}
+.book h1,.book h2,.book .big{font-family:Georgia,serif;font-weight:400}
+.book h1{font-size:32px}
+.book h2{font-size:22px}
+.book .hero{border-block:1px solid;margin:12px 20px 4px;padding:14px 0}
+.book .badge{background:none!important;width:23px;color:inherit}
+.book nav{border-top:1px solid;padding-top:10px}
+.book nav button,.book .save{border-radius:5px}
+.book .row{min-height:55px}
+.account{width:100%;text-align:left;padding:0;font-weight:400}
+.account[aria-expanded=true]{border-bottom:2px solid}
+.detail{padding:10px 0 20px}
+form{display:flex;flex-direction:column;flex:1;padding:10px 21px 22px}
+label{border-bottom:1px solid #8884;min-height:60px;font-size:14px}
+select,input{max-width:70%;text-align:right;padding:10px 0;font-weight:600}
+.amount{padding:20px 0;justify-content:center;font-size:32px;border:0}
+.amount input{font-size:40px;width:10ch;text-align:left;letter-spacing:-1px}
+.save{margin-top:auto;border-radius:16px;min-height:54px}
+.grove .save{background:var(--accent);color:var(--ink)}
+.quick{display:flex;gap:6px;margin:12px 0;flex-wrap:wrap}
+.quick button{border-radius:14px;background:var(--soft);font-size:13px;flex:auto}
+.quick [aria-pressed=true]{background:var(--accent)}
+footer{text-align:center;font-size:12px;padding:10px 0}
+.notice{padding:10px 21px;background:var(--soft);font-size:13px}
+@media(max-width:360px){.pad,.hero,header,form{padding-inline:14px}.row{font-size:13px;gap:7px}.badge{width:34px;height:34px}nav{margin-inline:8px}.scene{padding-bottom:78px}}
+</style>
+<div id="choices" aria-label="Design direction"></div>
+<main></main><footer>Sample data · Changes reset on reload</footer>
+<script>
+const main=document.querySelector('main'),choices=document.querySelector('#choices')
+const paths={
+Home:'M3 10 12 3l9 7v11h-6v-7H9v7H3Z',
+Wallet:'M20 8H5a2 2 0 0 1 0-4h13v4M3 6v13a2 2 0 0 0 2 2h15V8M21 12h-6v5h6Z',
+Activity:'M4 5h16M4 12h16M4 19h10',
+Add:'M12 4v16M4 12h16',
+Close:'M5 5l14 14M5 19 19 5',
+Food:'M3 5h14v8a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6ZM17 7h2a3 3 0 0 1 0 6h-2M3 22h15',
+Transport:'M4 12l2-7h12l2 7v7H4ZM4 12h16M7 16h1m8 0h1M6 19v2m12-2v2',
+Shopping:'M4 8h16l1 13H3ZM9 11V6a3 3 0 0 1 6 0v5',
+Bills:'M13 2 4 14h7l-1 8 10-13h-8Z',
+Income:'M18 6 6 18M6 6v12h12',
+Bank:'M2 9l10-6 10 6ZM5 12v6m7-6v6m7-6v6M3 21h18',
+Hide:'M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+Show:'M3 3l18 18M3 10l-1 2q6 9 14 6M8 6q8-3 14 6l-2 3'}
+const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`
+const face=`<g stroke="#33392d" stroke-width="1.4"><g fill="#a9afa5"><circle cx="13" cy="17" r="12"/><circle cx="51" cy="17" r="12"/></g><g fill="#f7c1a8" stroke="none"><circle cx="13" cy="17" r="7"/><circle cx="51" cy="17" r="7"/></g><path fill="#bdc3b8" d="M9 32C9 19 17 8 29 8l-2-4 8 3 5-2-1 4c11 3 16 13 16 23 0 22-46 22-46 0Z"/><g stroke="none"><ellipse fill="#fff7e7" cx="32" cy="37" rx="13" ry="10"/><g fill="#28322d"><circle cx="20" cy="28" r="2.4"/><circle cx="44" cy="28" r="2.4"/><ellipse cx="32" cy="31" rx="5" ry="6"/></g></g><path d="M29 39q3 4 6 0" fill="none"/></g>`
+const koala=`<svg class="face" viewBox="0 0 64 52" aria-hidden="true">${face}</svg>`
+const scene=`<svg viewBox="0 0 400 106" aria-hidden="true"><circle cx="307" cy="50" r="43" fill="#ffad58"/><path fill="#e7956b" d="M0 71Q90 0 197 63T400 29V106H0"/><path fill="#956040" d="M0 86Q118 28 220 76T400 55V106H0"/><g transform="translate(278 21) scale(1.25)">${face}</g><path fill="#526649" d="M0 70Q100 119 224 85T400 84V106H0"/><g fill="#bdc3b8" stroke="#33392d"><ellipse cx="293" cy="75" rx="9" ry="6"/><ellipse cx="344" cy="74" rx="9" ry="6"/></g></svg>`
+const accounts=['BPI Savings','GCash','Cash','BPI Credit'],balances=[3850000,674050,235000,-325000]
+const colors={Food:'#f5dcc2',Transport:'#dbe7fc',Shopping:'#eedff6',Bills:'#f8e6a9',Income:'#c4edcf'}
+let rows=[['Yardstick Coffee',18500,1,'Food',0],['Grab',24800,3,'Transport',0],['Uniqlo',99000,3,'Shopping',1],['Meralco',142000,0,'Bills',2],['Lunch',31000,2,'Food',3],['Salary',-2600000,0,'Income',4],['Groceries',82500,1,'Shopping',5],['Jeepney',3000,2,'Transport',6]]
+let mode=0,page='Home',hidden=false,detail=-1,notice='',last=1,draft={}
+const money=n=>hidden?'••••••':(n<0?'−':'')+'₱'+(Math.abs(n)/100).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2})
+const total=()=>balances.reduce((a,b)=>a+b,0)
+const spend=d=>rows.reduce((s,r)=>s+(r[4]===d&&r[1]>0?r[1]:0),0)
+const days=['Today','Yesterday','Dec 10','Dec 9','Dec 8','Dec 7','Dec 6']
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+function feed(list,group=false){
+ return list.map(([name,sum,acc,cat,d],i)=>
+ (group&&list[i-1]?.[4]!==d?`<div class="split"><h2>${days[d]}</h2><small>${money(spend(d))} spent</small></div>`:'')+
+ `<div class="row"><span class="badge" style="background:${colors[cat]}">${icon(cat)}</span><div><strong>${esc(name)}</strong><small>${accounts[acc]} · ${group?cat:days[d]}</small></div><b>${sum<0?'+':'−'}${money(Math.abs(sum))}</b></div>`).join('')
+}
+function home(){
+ const week=days.map((_,i)=>spend(i)).reverse(),sum=week.reduce((a,b)=>a+b)
+ const big=n=>`<div class="big">${money(n)} <em>PHP</em></div>`
+ const recent=`<div class="pad"><div class="split"><h2>Recent activity</h2><button data-go="Activity">View all ›</button></div>${feed(rows.slice(0,3))}</div>`
+ if(mode===0)return `<div class="hero"><small>Net worth</small>${big(total())}<small>${money(total()-balances[3])} in accounts · ${money(-balances[3])} owed</small></div>
+ <section class="panel"><div class="split"><div><small>Spent this week</small><strong>${money(sum)}</strong></div><small>Dec 6 to 12</small></div><div class="bars">${week.map((v,i)=>`<div class="bar" title="${money(v)}"><i style="height:${hidden?10:Math.max(3,54*v/Math.max(...week))}px"></i>${'Sun Mon Tue Wed Thu Fri Sat'.split(' ')[i]}</div>`).join('')}</div></section>${recent}`
+ if(mode===1)return `<div class="scene">Spent today${big(spend(0))}<small>${money(sum)} this week</small>${scene}</div><div class="hero"><div class="split"><h2>Net worth</h2><button data-go="Wallet">${money(total())} PHP ›</button></div></div><div class="pad"><div class="quick">${['Food','Transport','Shopping'].map(c=>`<button data-cat="${c}">${icon(c)} ${c}</button>`).join('')}</div></div>${recent}`
+ return `<div class="hero"><small>Net worth · Dec 12, 2026</small>${big(total())}</div><div class="pad">${feed(rows.slice(0,4),true)}<button data-go="Activity">Full activity ›</button></div>`
+}
+function wallet(){
+ return `<div class="hero">Net worth<div class="big">${money(total())} <em>PHP</em></div><small>Accounts ${money(total()-balances[3])} · Owed ${money(-balances[3])}</small></div><div class="pad">${accounts.map((a,i)=>`${i===0||i===3?`<div class="split"><h2>${i?'Credit':'Debit'}</h2></div>`:''}<button class="row account" data-account="${i}" aria-expanded="${detail===i}"><span class="badge" style="background:${['#f8e4dc','#dbe7fc','#dceed1','#eadff3'][i]}">${icon(i===0?'Bank':'Wallet')}</span><strong>${a}</strong><b>${money(Math.abs(balances[i]))}</b> ${detail===i?'⌃':'⌄'}</button>${detail===i?`<div class="detail"><small>Recent activity · PHP</small>${feed(rows.filter(r=>r[2]===i).slice(0,3))}<button data-pay="${i}">+ Log expense</button></div>`:''}`).join('')}</div>`
+}
+function expense(){
+ const options=(items,value)=>items.map((v,i)=>`<option ${v===value?'selected':''}>${v}</option>`).join('')
+ return `<form><label class="amount">₱<input name="amount" aria-label="Amount in PHP" required inputmode="decimal" placeholder="0.00" value="${esc(draft.amount)}" maxlength="10"></label>
+ <label>Pay from<select name="pay">${options(accounts,accounts[draft.pay])}</select></label>
+ <small id="balance"></small>
+ <div class="quick">${['Food','Transport','Shopping','Bills'].map(c=>`<button type="button" data-pick="${c}" aria-pressed="${draft.cat===c}">${c}</button>`).join('')}</div>
+ <label>Date<select name="date">${options(days,days[draft.day])}</select></label>
+ <label>Note<input name="note" placeholder="Optional" maxlength="32" value="${esc(draft.note)}"></label>
+ <p id="error" role="alert"></p><button class="save">Save expense</button></form>`
+}
+function draw(){
+ choices.innerHTML=['A · Grove','B · Daylight','C · Journal'].map((s,i)=>`<button data-mode="${i}" aria-pressed="${i===mode}">${s}</button>`).join('')
+ main.className=['grove','day','book'][mode]
+ const adding=page==='Add',title=page==='Home'?[`${koala}<div><strong>Hi, Anthony</strong><small>Saturday, Dec 12</small></div>`,'<h1>Hi, Anthony</h1>',koala+'<h1>December</h1>'][mode]:`<h1>${adding?'New expense':page}</h1>`
+ const control=adding?'Close':hidden?'Show':'Hide'
+ main.innerHTML=`<header><div class="line">${title}</div><button data-action="${control}" aria-label="${adding?'Close':control+' amounts'}">${icon(control)}</button></header>`+
+ (notice?`<div class="notice" role="status">${notice}</div>`:'')+
+ (adding?expense():page==='Home'?home():page==='Wallet'?'<div style="max-height:530px;overflow:auto">'+wallet()+'</div>':`<div class="pad" style="max-height:520px;overflow:auto"><small>December 2026 · PHP</small>${feed(rows,true)}</div>`)+
+ (adding?'':`<nav>${['Home','Activity','Wallet','Add'].map(p=>`<button data-go="${p}" class="${p==='Add'?'add':p===page?'active':''}" aria-label="${p==='Add'?'Add expense':p}">${icon(p)}${p==='Add'?'':p}</button>`).join('')}</nav>`)
+ if(adding){updateBalance();main.querySelector('input').focus({preventScroll:true})}
+}
+function updateBalance(){document.querySelector('#balance').textContent=(draft.pay===3?'Owed ':'Balance ')+money(Math.abs(balances[draft.pay]))+' PHP'}
+let origin='Home'
+document.addEventListener('click',e=>{
+ const button=e.target.closest('button')
+ if(!button||button.type==='submit'&&button.form)return
+ const d=button.dataset
+ notice=''
+ if(d.mode!==undefined)mode=+d.mode
+ if(d.account!==undefined)detail=detail===+d.account?-1:+d.account
+ if(d.action==='Close')page=origin
+ else if(d.action)hidden=!hidden
+ if(d.pick){draft.cat=d.pick;main.querySelectorAll('[data-pick]').forEach(b=>b.setAttribute('aria-pressed',b===button));return}
+ if(d.go==='Add'||d.cat||d.pay!==undefined){
+ origin=page;page='Add';draft={amount:'',pay:d.pay===undefined?last:+d.pay,cat:d.cat||'Food',day:0,note:''}
+ }else if(d.go){page=d.go;detail=-1}
+ draw()
+})
+main.oninput=e=>{
+ const a=e.target
+ if(a.name==='pay'){draft.pay=a.selectedIndex;updateBalance()}
+ else if(a.name==='date')draft.day=a.selectedIndex
+ else draft[a.name]=a.value
+}
+main.onsubmit=e=>{
+ e.preventDefault()
+ const n=Math.round(Number(draft.amount)*100)
+ if(!/^\d+(\.\d{1,2})?$/.test(draft.amount)||n<=0){document.querySelector('#error').textContent='Enter a positive amount with up to two decimal places.';return}
+ last=draft.pay;balances[last]-=n
+ rows.unshift([draft.note.trim()||draft.cat,n,last,draft.cat,draft.day]);rows.sort((a,b)=>a[4]-b[4])
+ notice='Expense saved · '+money(n)+' · '+accounts[last];page=origin;draw()
+}
+draw()
+</script></html>
+
+

@@ -1,0 +1,791 @@
+.preview {
+  max-width: 1480px;
+  margin: auto;
+}
+.preview > p {
+  padding: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: #31553d;
+}
+.welcome-koala {
+  height: 168px;
+  background: url(/grove/kuwi-welcome.png) center/contain no-repeat;
+}
+.grove {
+  --paper: #fbfcf6;
+  --surface: #fff;
+  --ink: #142e21;
+  --muted: #556b61;
+  --soft: #eaf1e4;
+  --line: #dde6dc;
+  --lime: #a6f370;
+  --forest: #173f2d;
+  --sky: linear-gradient(#d4ebed, #f9f3ce);
+  --hills: url(/grove/morning.svg);
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    15px/1.4 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  grid-template-columns: clamp(220px, 20%, 280px) minmax(0, 1fr) clamp(328px, 29%, 390px);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  overflow: clip;
+  align-items: start;
+  min-height: 720px;
+}
+.grove[data-light="sunset"] {
+  --sky: linear-gradient(#f7dfd0, #ffdd9c);
+  --hills: url(/grove/sunset.svg);
+}
+.grove[data-light="night"] .landscape {
+  background: linear-gradient(#112435, #304968);
+  --hills: url(/grove/night.svg);
+  color: #f3f7ef;
+  --muted: #cbded3;
+}
+.grove[data-theme="dark"] {
+  --paper: #101d17;
+  --surface: #162820;
+  --ink: #f3f7ef;
+  --muted: #afc9bb;
+  --soft: #23382e;
+  --line: #304339;
+  --lime: #afe694;
+  --forest: #234839;
+  --sky: linear-gradient(#112435, #304968);
+  --hills: url(/grove/night.svg);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  .grove[data-theme="system"] {
+    --paper: #101d17;
+    --surface: #162820;
+    --ink: #f3f7ef;
+    --muted: #afc9bb;
+    --soft: #23382e;
+    --line: #304339;
+    --lime: #afe694;
+    --forest: #234839;
+    --sky: linear-gradient(#112435, #304968);
+    --hills: url(/grove/night.svg);
+    color-scheme: dark;
+  }
+}
+.grove :is(button, select) {
+  cursor: pointer;
+}
+.grove :is(input, select, button) {
+  min-width: 0;
+  min-height: 44px;
+}
+.grove :is(button, input, select):focus-visible {
+  outline: 3px solid #659cd9;
+  outline-offset: -3px;
+}
+.grove button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.grove :is(h1, h2, .wordmark) {
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+.grove h1 {
+  font-size: 26px;
+}
+.grove h2 {
+  font-size: 19px;
+}
+.grove small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.grove svg {
+  flex: none;
+}
+.grove .heading,
+.grove .theme,
+.grove .pay,
+.grove .entry label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.grove .heading {
+  min-height: 54px;
+}
+.grove .heading button,
+.grove .theme {
+  font-size: 13px;
+  font-weight: 600;
+}
+.grove .mobile {
+  display: none;
+}
+.grove .sidebar,
+.grove .entry {
+  background: var(--surface);
+  padding: 18px;
+  position: sticky;
+  top: 0;
+  min-width: 0;
+  align-self: stretch;
+}
+.grove .sidebar {
+  border-right: 1px solid var(--line);
+}
+.grove .entry {
+  border-left: 1px solid var(--line);
+}
+.grove .wordmark {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 28px;
+  margin-bottom: 20px;
+}
+.grove .wordmark:before {
+  content: "";
+  width: 42px;
+  height: 48px;
+  background: url(/grove/kuwi-koala.svg) center/contain no-repeat;
+}
+.grove nav {
+  display: grid;
+  gap: 5px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.grove nav button {
+  font-weight: 600;
+  font-size: 14px;
+  align-items: center;
+  gap: 12px;
+  border-radius: 12px;
+  padding: 0 12px;
+}
+.grove nav button:not(.mobile) {
+  display: flex;
+}
+.grove nav [aria-current],
+.grove nav button:hover,
+.grove .account-list button:hover {
+  background: var(--soft);
+}
+.grove .sidebar h2 {
+  font-size: 14px;
+  color: var(--muted);
+}
+.grove .account-list button,
+.grove .transaction {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 60px;
+  border-bottom: 1px solid var(--line);
+}
+.grove :is(.transaction, .account-list button) > span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.grove :is(.transaction, .account-list button) b {
+  margin-left: auto;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.grove .sidebar .account-list button {
+  font-size: 13px;
+  gap: 7px;
+}
+.grove .account-list small {
+  text-transform: capitalize;
+}
+.grove .bank,
+.grove .category {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--soft) center/contain no-repeat;
+}
+.grove .sidebar .bank {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+.grove .bank[data-bank] {
+  background-color: white;
+}
+:is(.grove, .provider-picker) [data-bank="bpi"] {
+  background-image: url(/grove/bpi.png);
+}
+:is(.grove, .provider-picker) [data-bank="gcash"] {
+  background-image: url(/grove/gcash.png);
+}
+:is(.grove, .provider-picker) [data-bank="maya"] {
+  background-image: url(/grove/maya.png);
+}
+:is(.grove, .provider-picker) [data-bank="gotyme"] {
+  background-image: url(/grove/gotyme.ico);
+}
+:is(.grove, .provider-picker) [data-bank="rcbc"] {
+  background-image: url(/grove/rcbc.png);
+}
+:is(.grove, .provider-picker) [data-bank="metrobank"] {
+  background-image: url(/grove/metrobank.ico);
+}
+.grove .category {
+  background-color: #e0eddf;
+  color: #183326;
+}
+.grove [data-kind="Food"] {
+  background-color: #f5dcc2;
+}
+.grove [data-kind="Transport"] {
+  background-color: #dbe7fc;
+}
+.grove [data-kind="Shopping"] {
+  background-color: #eedff6;
+}
+.grove .workspace {
+  padding: 22px clamp(16px, 2vw, 34px);
+  min-width: 0;
+}
+.grove .landscape,
+.grove .summary {
+  padding: 16px 22px;
+  border-radius: 20px;
+  background: var(--soft);
+}
+.grove .landscape {
+  background: var(--sky);
+  isolation: isolate;
+  position: relative;
+  padding-bottom: 130px;
+  overflow: hidden;
+}
+.grove .landscape:before,
+.grove .landscape:after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  height: 130px;
+  background: var(--hills) center/100% 100% no-repeat;
+}
+.grove .landscape:after {
+  left: auto;
+  width: 160px;
+  height: 142px;
+  background: url(/grove/kuwi-canopy.svg) center/contain no-repeat;
+}
+.grove .landscape h1 {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.grove .privacy {
+  display: grid;
+  place-items: center;
+  background: #ffffff30;
+  border-radius: 50%;
+  width: 44px;
+  flex: none;
+}
+.grove :is(.landscape, .summary) strong {
+  display: block;
+  font-size: clamp(32px, 3vw, 46px);
+  letter-spacing: -0.055em;
+  font-weight: 720;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+.grove .spending {
+  margin: 16px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--forest);
+  color: white;
+  border-radius: 20px;
+  padding: 18px;
+}
+.grove .spending small {
+  color: #d3ead9;
+}
+.grove .spending strong {
+  font-size: clamp(19px, 2vw, 26px);
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+.grove .bars {
+  display: flex;
+  width: 51%;
+  flex: none;
+  gap: 4px;
+}
+.grove .bars button {
+  display: grid;
+  flex: 1;
+  align-content: end;
+  justify-items: center;
+  font-size: 10px;
+  gap: 6px;
+}
+.grove .bars i {
+  background: #759884;
+  width: 83%;
+  max-width: 32px;
+  border-radius: 5px;
+}
+.grove .bars button:last-child i,
+.grove .bars button:hover i {
+  background: var(--lime);
+}
+.grove .theme {
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.grove .empty {
+  color: var(--muted);
+  padding: 18px 0;
+}
+.grove .filters,
+.grove .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.grove .search,
+.grove .filters > * {
+  border-radius: 12px;
+  background: var(--soft);
+  padding: 8px 10px;
+  font-size: 14px;
+  flex: 1 1 110px;
+}
+.grove .search {
+  margin: 12px 0;
+  width: 100%;
+}
+.grove .notice {
+  background: var(--soft);
+  padding: 12px;
+  border-radius: 14px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.grove .budget {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.grove progress {
+  width: 100%;
+  accent-color: #518550;
+}
+.grove fieldset {
+  min-width: 0;
+  position: sticky;
+  top: 12px;
+}
+.grove .entry .heading button {
+  color: var(--muted);
+}
+.grove .entry .expression {
+  width: 100%;
+  text-align: center;
+  font-size: 16px;
+  color: var(--muted);
+}
+.grove output {
+  display: block;
+  text-align: center;
+  font-size: 35px;
+  letter-spacing: -0.045em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  padding-bottom: 12px;
+}
+.grove output small {
+  display: inline;
+  letter-spacing: normal;
+}
+.grove .entry label {
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  padding: 3px 0;
+}
+.grove .entry select {
+  max-width: 60%;
+  text-align: right;
+  font-weight: 600;
+}
+.grove .entry .pay .bank {
+  margin-right: 0;
+  width: 28px;
+  height: 28px;
+}
+.grove .entry .pay select {
+  margin-left: auto;
+}
+.grove .picks,
+.grove .keys {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 12px 0;
+}
+.grove .picks button,
+.grove .keys button {
+  background: var(--soft);
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 0 9px;
+}
+.grove .keys {
+  grid-template-columns: repeat(4, 1fr);
+}
+.grove .keys button {
+  justify-content: center;
+  font-size: 19px;
+  min-height: 46px;
+}
+.grove .keys button:is(:nth-child(4n), :nth-child(2), :nth-child(3)) {
+  background: #163e2c;
+  color: #bcf99b;
+}
+.grove .keys button:nth-child(16) {
+  grid-row: 4/6;
+  grid-column: 4;
+}
+.grove .entry .meta label {
+  display: grid;
+  gap: 0;
+  flex: 1;
+  color: var(--muted);
+  font-size: 12px;
+  min-width: 0;
+}
+.grove .entry .meta input {
+  width: 100%;
+  font-size: 14px;
+  min-height: 35px;
+  color: var(--ink);
+}
+.grove .picks [aria-pressed="true"],
+.grove .save,
+.grove nav .add,
+.grove .account-editor > button {
+  background: var(--lime);
+  color: #123121;
+}
+.grove .save {
+  font-weight: 700;
+  min-height: 54px;
+  border-radius: 16px;
+  width: 100%;
+}
+.grove .entry [role="alert"] {
+  margin: 8px 0;
+  font-size: 14px;
+}
+.provider-picker .choices {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.provider-picker .choices button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  border: 1px solid #ccdcca;
+  background: white;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.provider-picker .choices [aria-pressed="true"] {
+  border-color: #36743a;
+  background: #e4f8d6;
+}
+.provider-picker .bank {
+  display: block;
+  width: 26px;
+  height: 26px;
+  background-color: white;
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+  border-radius: 8px;
+}
+.grove .account-editor {
+  margin-top: 18px;
+  color: #142e21;
+  color-scheme: light;
+}
+@media (max-height: 810px) {
+  .grove fieldset {
+    position: static;
+  }
+}
+@media (max-width: 1023px) {
+  .grove {
+    max-width: 600px;
+    margin: auto;
+    display: block;
+    min-height: 0;
+    padding-bottom: 96px;
+    border: 0;
+    border-radius: 0;
+  }
+  .grove .desktop,
+  .grove .entry,
+  .grove .wordmark {
+    display: none;
+  }
+  .grove .mobile {
+    display: block;
+  }
+  .grove .workspace {
+    padding: 0 18px;
+  }
+  .grove .workspace > .heading:first-child {
+    padding-top: 14px;
+  }
+  .grove .sidebar {
+    position: fixed;
+    inset: auto 0 max(10px, env(safe-area-inset-bottom));
+    margin: auto;
+    z-index: 5;
+    max-width: calc(min(100%, 600px) - 20px);
+    border: 1px solid var(--line);
+    border-radius: 36px;
+    padding: 5px;
+    box-shadow: 0 5px 14px #13331021;
+  }
+  .grove nav {
+    display: flex;
+    gap: 0;
+    border: 0;
+    padding: 0;
+  }
+  .grove nav button:not(.mobile) {
+    flex: 1;
+    justify-content: center;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+    padding: 0;
+    min-height: 52px;
+    border-radius: 28px;
+  }
+  .grove nav .add {
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    width: 52px;
+  }
+  .grove .landscape {
+    margin: 0 -18px;
+    padding: 10px 19px 118px;
+    border-radius: 0;
+  }
+  .grove .landscape:before {
+    height: 113px;
+  }
+  .grove .landscape:after {
+    width: 132px;
+    height: 120px;
+  }
+  .grove .spending {
+    padding: 14px;
+    margin: 4px 0;
+  }
+  .grove .spending strong {
+    font-size: 19px;
+  }
+  .grove .bars {
+    gap: 1px;
+  }
+  .grove .bars button {
+    font-size: 9px;
+  }
+  .grove .mobile .account-list {
+    display: flex;
+    gap: 8px;
+    overflow: auto;
+    padding: 12px 0;
+    scrollbar-width: thin;
+  }
+  .grove .mobile .account-list button {
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    flex: none;
+    width: max-content;
+    padding: 11px 13px;
+    gap: 4px;
+    border-radius: 16px;
+    background: #37654e;
+    color: white;
+    font-size: 13px;
+  }
+  .grove .mobile .account-list .bank {
+    width: 26px;
+    height: 26px;
+    border-radius: 9px;
+    color: #142e21;
+  }
+  .grove .mobile .account-list b {
+    grid-column: 1/-1;
+    margin-left: 0;
+    font-size: 16px;
+  }
+  .grove .mobile .account-list small {
+    color: #fffe;
+    font-size: 11px;
+  }
+  .grove .mobile .account-list [data-provider="bpi"] {
+    background: #932236;
+  }
+  .grove .mobile .account-list [data-provider="gcash"] {
+    background: #0958c7;
+  }
+  .grove .mobile .account-list [data-provider="metrobank"] {
+    background: #004891;
+  }
+  .grove .mobile .account-list [data-provider="maya"] {
+    background: #143831;
+  }
+  .grove .mobile .account-list [data-provider="gotyme"] {
+    background: #006e73;
+  }
+  .grove .mobile .account-list [data-provider="rcbc"] {
+    background: #164b99;
+  }
+  .grove[data-entry="true"] .entry {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    overflow: auto;
+    padding: 12px max(16px, calc((100% - 500px) / 2)) 20px;
+  }
+  .grove[data-entry="true"] :is(.sidebar, .workspace) {
+    display: none;
+  }
+  .grove .picks {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .grove .picks button {
+    font-size: 12px;
+    padding: 0 2px;
+    justify-content: center;
+  }
+  .grove .picks svg {
+    display: none;
+  }
+  .grove .entry .heading {
+    min-height: 44px;
+  }
+  .grove .keys button {
+    min-height: 44px;
+  }
+  .grove .entry .save {
+    position: sticky;
+    bottom: 0;
+  }
+  .grove fieldset {
+    position: static;
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 900px) {
+  .grove .entry {
+    padding: 8px 14px;
+  }
+  .grove .entry .heading,
+  .grove .entry :is(button, input, select) {
+    min-height: 36px;
+  }
+  .grove .entry .save {
+    min-height: 46px;
+  }
+  .grove .entry output {
+    font-size: 28px;
+    padding: 0;
+  }
+  .grove .entry label {
+    padding: 0;
+  }
+  .grove .keys,
+  .grove .picks {
+    margin: 7px 0;
+    gap: 4px;
+  }
+  .grove .keys button {
+    min-height: 40px;
+  }
+  .grove .picks {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .grove .picks button {
+    justify-content: center;
+    padding: 0;
+    font-size: 12px;
+  }
+  .grove .picks svg {
+    display: none;
+  }
+}
+
+.grove .activity-day {
+  margin-top: 20px;
+  font-size: 15px;
+}
+.grove summary {
+  cursor: pointer;
+  list-style: none;
+}
+.grove summary::-webkit-details-marker {
+  display: none;
+}
+.grove .details {
+  padding: 12px 16px;
+  background: var(--soft);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.grove .meter {
+  position: relative;
+  display: flex;
+  margin: 8px 0;
+}
+.grove .meter i {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--surface);
+}

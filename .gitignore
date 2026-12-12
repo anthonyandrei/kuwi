@@ -6,3 +6,7 @@ prototypes/storage-pwa/.local/
 .impeccable/hook.cache.json
 .vercel/
 .env.local
+
+# Ignored build products left by the retired clients
+/apps/kuwi/
+/prototypes/next-expense/

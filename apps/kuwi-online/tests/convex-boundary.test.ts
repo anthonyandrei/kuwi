@@ -131,3 +131,23 @@ test("replaying one expense operation at the Convex boundary creates one record"
   expect(replay.expenseId).toBe(first.expenseId);
   expect(ledger?.expenses).toHaveLength(1);
 });
+
+test("a custom name keeps its provider and daily totals include expenses beyond the feed", async () => {
+  const t = convexTest(schema, convexModules);
+  const user = t.withIdentity({subject:"owner"});
+  await user.mutation(api.ledger.completeSetup, {
+    preferredName:"A",preferredCurrency:"PHP",accountName:"Everyday",provider:"gcash",
+    accountType:"debit",currencyCode:"PHP",openingBalanceMinor:100000,
+  });
+  const ledger = await user.query(api.ledger.getLedger,{});
+  expect(ledger?.accounts[0]).toMatchObject({name:"Everyday",provider:"gcash"});
+  await t.run(async ctx=>{
+    for(let i=0;i<101;i++) await ctx.db.insert("expenses",{
+      accountId:ledger!.accounts[0].id, categoryId:ledger!.expenseCategories[0].id,
+      amountMinor:100,date:"2026-12-09",planned:false,createdAt:i
+    });
+  });
+  const result = await user.query(api.ledger.getLedger,{spendingStart:"2026-12-06"});
+  expect(result?.daily["2026-12-09"]).toBe(10100);
+  expect(result?.expenses).toHaveLength(100);
+});

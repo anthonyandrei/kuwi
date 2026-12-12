@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -8 207 184" role="img" aria-label="Kuwi sitting on a eucalyptus branch">
+ <style>
+.canopyArt .asleep,.canopyArt .smile{display:none}
+.canopyArt.sleep .awake,.canopyArt.happy .awake{display:none}
+.canopyArt.sleep .asleep,.canopyArt.happy .smile{display:inline}
+@media(prefers-reduced-motion:no-preference){
+.canopyArt .faceTilt{transform-origin:78px 87px;animation:tilt 9s ease-in-out infinite}
+.canopyArt.sleep .faceTilt{animation:doze 4s ease-in-out infinite}
+.canopyArt .awake{transform-origin:0 63px;animation:blinkOnce 5.7s linear infinite}
+.canopyArt .pawLift{transform-origin:56px 106px}
+.canopyArt.wave .pawLift,.canopyArt.happy .pawLift{animation:lift 1.7s ease-in-out both}
+.canopyArt.saved .faceTilt{animation:thanksNod .7s ease-in-out}
+.canopyArt .leafPair{transform-origin:86px 23px;animation:sprig 5s ease-in-out infinite}
+@keyframes tilt{0%,68%,100%{transform:rotate(-5deg)}78%,85%{transform:rotate(3deg)}}
+@keyframes doze{50%{transform:translateY(2.5px) rotate(-8deg)}}
+@keyframes blinkOnce{0%,60%,64%,100%{transform:scaleY(1)}62%{transform:scaleY(.04)}}
+@keyframes lift{0%,100%{transform:rotate(0)}25%,58%{transform:rotate(94deg)}40%,74%{transform:rotate(70deg)}}
+@keyframes thanksNod{45%{transform:translateY(6px) rotate(-9deg)}}
+@keyframes sprig{50%{transform:rotate(7deg)}}
+}
+</style><defs>
+ <linearGradient id="kuwiCoat" x2=".2" y2="1"><stop stop-color="#B7BFD1"/><stop offset="1" stop-color="#8996AF"/></linearGradient>
+ <g id="ear"><path fill="#98A3BA" d="M42 33C27 6 0 16 0 39Q-1 48 4 54L1 57L6 59L4 64L11 63Q27 76 42 53Z"/><path fill="#F9E8CF" stroke="none" d="M36 38C21 14 1 34 12 51L11 46Q16 58 24 57L21 51L30 56Z"/></g>
+ <g id="leaf"><path fill="#94BA38" d="M0 0Q-17-24 12-36Q16-15 0 0Z"/><path d="M0 0 6-21" fill="none" stroke-width="1.6"/></g>
+ </defs>
+ <g class="canopyArt wave" stroke="#303044" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M73 158Q149 155 206 115" stroke-width="20"/><path d="M73 157Q149 154 206 114" stroke="#a66842" stroke-width="14"/>
+ <path d="M148 153Q153 85 171 49M161 83l28-20" fill="none" stroke-width="5"/>
+ <use href="#leaf" transform="translate(166 64) rotate(-26)"/><use href="#leaf" transform="translate(163 81) rotate(35)"/><use href="#leaf" transform="translate(155 111) rotate(45)"/>
+ <path fill="#808CA6" d="M55 86Q28 132 60 153Q84 163 112 150Q138 137 115 88Z"/>
+ <ellipse cx="81" cy="123" rx="25" ry="28" fill="#F9E8CF" stroke="none"/>
+ <path d="M55 97 96 138" stroke="#b67215" stroke-width="8"/>
+ <g fill="#FFBD2E"><rect x="78" y="121" width="39" height="28" rx="9" transform="rotate(-13 97 135)"/><path d="M78 128q22 16 36-7" fill="none"/></g>
+ <path d="M118 97Q139 126 111 126Q102 126 101 109" fill="#98A3BA"/>
+ <g fill="#8894AE"><ellipse cx="55" cy="147" rx="16" ry="12"/><ellipse cx="117" cy="146" rx="15" ry="12"/></g>
+ <g class="faceTilt" transform="rotate(-5 78 83)">
+ <use href="#ear"/><use href="#ear" transform="translate(154 0) scale(-1 1)"/>
+ <path fill="url(#kuwiCoat)" d="M24 65Q29 27 67 23L61 17Q70 15 81 21Q90 13 100 17L94 24Q128 32 130 69C134 113 22 116 24 65Z"/>
+ <path fill="#F9E8CF" stroke="none" d="M31 75Q39 68 52 78Q63 82 68 69Q77 57 87 69Q94 82 105 77Q118 70 124 76C118 110 37 111 31 75Z"/>
+ <path class="smile" d="M44 65q7-10 14 0m39 0q7-10 14 0" fill="none"/><g class="awake" fill="#262434" stroke="none"><ellipse cx="51" cy="63" rx="5.7" ry="7.5"/><ellipse cx="104" cy="63" rx="5.7" ry="7.5"/><g fill="white"><circle cx="53" cy="60" r="2.1"/><circle cx="106" cy="60" r="2.1"/></g></g>
+ <path class="asleep" d="M45 62q6 9 13 0m39 0q6 9 13 0" fill="none"/>
+ <path d="M45 51q5-5 10-3m45 0q5-2 10 3" fill="none" stroke-width="2.4"/>
+ <path fill="#303044" d="M66 72Q66 55 77 55T89 72Q89 80 77 80T66 72Z"/>
+ <path d="M71 63q1-4 5-4" stroke="#817F91" fill="none"/>
+ <path d="M70 85q7 9 15 0" fill="none" stroke-width="2.3"/>
+ <g fill="#FFB190" stroke="none"><ellipse cx="43" cy="75" rx="8.5" ry="5"/><ellipse cx="111" cy="75" rx="8.5" ry="5"/></g>
+ <g class="leafPair"><use href="#leaf" transform="translate(86 23) rotate(44) scale(.74)"/><use href="#leaf" transform="translate(86 23) rotate(-42) scale(.56)"/>
+ </g></g>
+ <g class="pawLift"><path fill="#98A3BA" d="M47 101Q37 111 43 123C51 138 71 123 63 109L60 105"/><g fill="#F9E8CF" stroke="none"><ellipse cx="53" cy="116" rx="5" ry="4"/><circle cx="49" cy="122" r="1.6"/><circle cx="54" cy="123" r="1.6"/><circle cx="59" cy="121" r="1.6"/></g></g>
+ </g></svg>

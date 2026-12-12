@@ -10,6 +10,11 @@ const currencyCode = v.union(
   v.literal("TWD"),
 );
 
+export const provider = v.union(
+  v.literal("bpi"), v.literal("gcash"), v.literal("maya"),
+  v.literal("gotyme"), v.literal("rcbc"), v.literal("metrobank"),
+);
+
 const accountType = v.union(v.literal("debit"), v.literal("assets"), v.literal("credit"));
 
 export default defineSchema({
@@ -24,6 +29,7 @@ export default defineSchema({
     ownerId: v.string(),
     name: v.string(),
     accountType,
+    provider: v.optional(provider),
     currencyCode,
     creditLimitMinor: v.optional(v.number()),
     createdAt: v.number(),

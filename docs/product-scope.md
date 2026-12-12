@@ -4,63 +4,14 @@ Updated: 2026-12-12
 
 ## Confirmed direction
 
-Kuwi has two web apps during a staged migration. The local Expo PWA keeps
-offline access and its existing finance workflows. The online replacement uses
-Next.js, Clerk, and Convex for cross-device access. See
-[ADR-0009](adr/0009-build-the-online-replacement-with-nextjs.md).
+Build for Anthony's own use on iPhone and desktop browsers. The Next.js app
+requires internet access and Clerk authentication. Convex stores a fresh ledger
+for each identity. See [ADR-0009](adr/0009-build-the-online-replacement-with-nextjs.md)
+and [ADR-0010](adr/0010-retire-the-local-client.md).
 
-- Build for Anthony's personal use first, then consider invited testers.
-- Keep the current app available as an installable PWA while the online
-  replacement gains the existing finance workflows. The online app supports
-  regular browser use; Home Screen installation is optional.
-- Design an original interface inspired by Wise and Revolut. Tarsi parity was
-  retired because public reference material is too limited to verify it reliably.
-- Use Kuwi as the project name.
-- Use Expo, React Native Web, Expo Router, and Reanimated for the local app.
-  Use Next.js, Tailwind CSS, and shadcn/ui for the online replacement.
-  See [the client-stack decision](adr/0008-use-expo-for-the-pwa-client.md) and
-  [the online app decision](adr/0009-build-the-online-replacement-with-nextjs.md).
-- Use the validated SQLite/WASM release with OPFS SAHPool for the first Expo
-  build. The disposable probe passed desktop checks and Anthony's physical
-  iPhone checks. Repeat validation on the integrated finance app before using
-  real data. See [the results](pwa-storage-test-results.md).
-- Keep tracking and quick entry usable offline in the local app. The online
-  app requires a connection. The AI implementation and provider remain open.
-- Start with a ₱0/month operating budget. Evaluate paid AI separately before
-  enabling it.
-- Allow local use without signing in. Require an account only when enabling
-  cloud features.
-- Keep the local ledger in SQLite/OPFS. The online app stores a separate ledger
-  in Convex and does not synchronize local records into it.
-- Require Clerk sign-in for online ledger access.
-- Require strict third normal form (3NF) for the logical source-data schema
-  and ACID transactions for related database writes. See
-  [the data integrity decision](adr/0006-require-3nf-and-acid.md).
-- Use Convex for cloud data, following Anthony's preference for its reactive
-  workflow and concern about Supabase Free inactivity pausing. See
-  [the database decision](adr/0003-use-convex-for-cloud-data.md).
-- Deliver the online replacement in stages, starting with sign-in, account
-  setup, and expense entry. Keep the local app available until the replacement
-  covers account management, expense and income tracking, activity, transfers,
-  budgets, and backup and restore.
-- Start with fresh data. Anthony has no existing Tarsi data to migrate.
-- Include onboarding and initial data setup in the first usable build.
-- Keep the app UI mascot-free, and use the original koala mascot only for the
-  PWA home-screen icon.
-- Use Wallet consistently for the tab and screen. Show a current net worth
-  snapshot above the existing account groups, with a breakdown of what the user
-  has and owes and separate totals for mixed currencies. See the
-  [glossary](../GLOSSARY.md#language).
-- For the Home/Wallet interface pass, check layout and animation in phone-size
-  browser viewports. Anthony will provide feedback when he opens the app on his
-  iPhone; a separate iPhone or Simulator visual/animation test pass is not
-  required. Other issues retain their own storage and device-acceptance scope.
-
-## Decisions still open
-
-- Storage acceptance for later finance workflows, sync behavior, and AI services.
-- Detailed screen flows, animation behavior, and initialization rules.
-- Typography and tagline.
+Use the [Grove design system](../DESIGN.md) and [product brief](../PRODUCT.md).
+Review interactions at phone widths. Keep the operating budget at ₱0/month
+and evaluate paid AI separately. Invited testers may follow.
 
 ## Reference and evidence
 
@@ -85,45 +36,22 @@ The investigation now uses a CLI fallback; see
 
 ## Current implementation
 
-The app in `apps/kuwi` implements local onboarding, accounts, expenses, income,
-planned transaction logging, offline cross-currency transfers, category budgets,
-and backup/restore. Recovered Tarsi budget and transfer rules come from static web
-code. Browser validation passes in Chromium and disk-backed WebKit. iPhone
-acceptance for finance workflows remains pending. Anthony selected Vercel and
-authorized deployment on 2026-11-07. The deployed app is https://kuwi-ten.vercel.app.
-Browser persistence journeys and HTTPS setup/offline checks passed; see [the
-app README](../apps/kuwi/README.md) for coverage and limits. Physical iPhone
-installation, full offline reopening, and populated Safari ownership handoff
-passed for setup. An iOS 27.2 iPhone simulator completed setup with the
-software keyboard and custom number pad. Setup transitions worked; identical
-Tarsi animation timing is not established. Home, grouped Wallet, and the
-remaining finance workflows are outstanding. The Cloudflare storage probe
-remains separate.
+The [web app](../apps/kuwi-online/README.md) supports profile setup and
+Debit, Assets and Credit accounts. People can choose a Philippine provider,
+customize the name and log expenses. Home shows net worth per currency and
+seven days of spending in the preferred currency. Activity searches the most
+recent 100 expenses. Wallet shows accounts and supports account creation.
 
-The app in `apps/kuwi-online` provides sign-in, initial profile and account
-setup, account creation, expense entry, and reactive Convex balances. It starts
-with an empty ledger and does not import SQLite data. Clerk and Convex projects
-have not been provisioned for it, so the same-user two-browser journey and
-separate-user isolation are unverified. The local app remains available until
-the online app covers its account, transaction, transfer, budget, and recovery
-workflows.
+The development preview uses sample data, including monthly budgets. Persistent
+budgets, income, planned transactions, transfers and backup/restore remain open.
+Cross-device acceptance requires two signed-in browser profiles.
 
 ## Data rules
 
-Keep each current fact in one canonical record and refer to it by ID. For
-example, transactions can reference an account and category without copying
-their editable names into every transaction. Convex supports references through
-[document IDs](https://docs.convex.dev/database/document-ids).
+Keep canonical records in strict third normal form. Reference accounts and
+categories by ID and validate ownership on the server. Store the provider ID
+separately from the account nickname. Derive balances from opening adjustments
+and posted transactions. Keep totals separate by currency.
 
-Use strict 3NF for the logical source-data schema locally and in Convex. Define
-keys and dependencies explicitly. Convex references can represent these
-relationships, but document storage does not enforce 3NF automatically.
-Role permissions still require separate authorization rules.
-
-Normalization reduces inconsistent copies but does not prevent duplicate
-transaction creation during retries. Sync also needs stable operation IDs,
-reference validation, and atomic writes. Convex
-[mutations](https://docs.convex.dev/functions/mutation-functions) commit their
-database changes together or roll them back. The precise sync protocol remains
-undecided. The local store and Convex have separate transaction boundaries; a local
-write and its later cloud synchronization are not one ACID transaction.
+Use stable operation IDs to make retries safe. Commit related writes together
+in a Convex mutation. See [ADR-0006](adr/0006-require-3nf-and-acid.md).

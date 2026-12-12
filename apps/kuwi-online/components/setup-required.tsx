@@ -15,6 +15,9 @@ export function SetupRequired() {
         <Link className="mt-7 inline-flex min-h-11 items-center text-sm font-semibold text-primary underline-offset-4 hover:underline" href="https://clerk.com/docs/quickstarts/nextjs" target="_blank" rel="noreferrer">
           Clerk setup guide
         </Link>
+        {process.env.NODE_ENV === "development" && (
+          <Link href="/preview" className="block font-semibold text-primary">Explore sample accounts</Link>
+        )}
       </section>
     </main>
   );
