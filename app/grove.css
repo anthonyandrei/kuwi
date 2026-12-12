@@ -93,7 +93,7 @@
   min-width: 0;
   min-height: 44px;
 }
-.grove :is(button, input, select, h1[tabindex="-1"]):focus-visible {
+.grove :is(button, input, select, h1[tabindex="-1"], .picks[tabindex="-1"]):focus-visible {
   outline: 2px solid var(--focus-inner);
   outline-offset: 0;
   box-shadow: 0 0 0 4px var(--focus-ring);

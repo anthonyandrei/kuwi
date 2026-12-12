@@ -149,6 +149,9 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
   const previousMobileEntry = useRef(false);
   const addExpenseRef = useRef<HTMLButtonElement | null>(null);
   const amountRef = useRef<HTMLInputElement | null>(null);
+  const accountRef = useRef<HTMLSelectElement | null>(null);
+  const categoryRef = useRef<HTMLSelectElement | null>(null);
+  const categoryChoicesRef = useRef<HTMLDivElement | null>(null);
   const dateRef = useRef<HTMLInputElement | null>(null);
   const [query, search] = useState("");
   const [filter, filterAccount] = useState("");
@@ -161,7 +164,9 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
   const [note, setNote] = useState("");
   const [amount, setAmount] = useState("");
   const [validation, warn] = useState("");
-  const [invalidField, setInvalidField] = useState<"amount" | "date" | "form" | null>(null);
+  const [invalidField, setInvalidField] = useState<
+    "amount" | "account" | "category" | "date" | null
+  >(null);
   useEffect(() => {
     if (previousView.current === view) return;
     previousView.current = view;
@@ -228,17 +233,26 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
       setInvalidField(null);
     }
   }
-  function clearSelectionValidation() {
-    if (invalidField === "form") {
+  function clearSelectionValidation(field: "account" | "category") {
+    if (invalidField === field) {
       warn("");
       setInvalidField(null);
     }
   }
-  function focusInvalidField(field: "amount" | "date") {
+  function focusInvalidField(field: "amount" | "account" | "category" | "date") {
     window.requestAnimationFrame(() => {
-      const input = field === "amount" ? amountRef.current : dateRef.current;
-      input?.scrollIntoView({ block: "center" });
-      input?.focus();
+      const target =
+        field === "amount"
+          ? amountRef.current
+          : field === "account"
+            ? accountRef.current
+            : field === "category"
+              ? (categoryRef.current ??
+                categoryChoicesRef.current?.querySelector<HTMLButtonElement>("button") ??
+                categoryChoicesRef.current)
+              : dateRef.current;
+      target?.scrollIntoView({ block: "center" });
+      target?.focus();
     });
   }
   function key(k: string) {
@@ -267,12 +281,14 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
     }
     if (!source) {
       warn("Choose an account before saving.");
-      setInvalidField("form");
+      setInvalidField("account");
+      focusInvalidField("account");
       return;
     }
     if (!category) {
       warn("Choose a category before saving.");
-      setInvalidField("form");
+      setInvalidField("category");
+      focusInvalidField("category");
       return;
     }
     if (!date || date > today) {
@@ -615,6 +631,9 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
             {source && <Bank account={source} />}Pay from
             <select
               aria-label="Pay from"
+              aria-invalid={invalidField === "account" ? true : undefined}
+              aria-describedby={invalidField === "account" ? "expense-validation" : undefined}
+              ref={accountRef}
               value={source?.id}
               onChange={(e) => {
                 const next = accounts[e.target.selectedIndex];
@@ -626,7 +645,7 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
                   return;
                 if (next.currencyCode !== code) setAmount("");
                 setPay(next.id);
-                clearSelectionValidation();
+                clearSelectionValidation("account");
               }}
             >
               {accounts.map((a) => (
@@ -641,7 +660,19 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
               {source.accountType === "credit" ? "Owed" : "Balance"} {money(source.balanceMinor, code)}
             </small>
           )}
-          <div className="picks">
+          {validation && invalidField === "account" && (
+            <p className="expense-validation" id="expense-validation">
+              {validation}
+            </p>
+          )}
+          <div
+            className="picks"
+            role="group"
+            aria-label="Recent categories"
+            aria-describedby={invalidField === "category" ? "expense-validation" : undefined}
+            tabIndex={-1}
+            ref={categoryChoicesRef}
+          >
             {recent
               .map((id) => categories.find((c) => c.id === id)!)
               .map((c) => (
@@ -649,9 +680,10 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
                   type="button"
                   key={c.id}
                   aria-pressed={category === c.id}
+                  aria-describedby={invalidField === "category" ? "expense-validation" : undefined}
                   onClick={() => {
                     setCategory(c.id);
-                    clearSelectionValidation();
+                    clearSelectionValidation("category");
                   }}
                 >
                   <Icon name={c.label} />
@@ -664,9 +696,12 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
               Category
               <select
                 value={category}
+                aria-invalid={invalidField === "category" ? true : undefined}
+                aria-describedby={invalidField === "category" ? "expense-validation" : undefined}
+                ref={categoryRef}
                 onChange={(e) => {
                   setCategory(categories[e.target.selectedIndex].id);
-                  clearSelectionValidation();
+                  clearSelectionValidation("category");
                 }}
               >
                 {categories.map((c) => (
@@ -677,8 +712,8 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
               </select>
             </label>
           )}
-          {validation && invalidField === "form" && (
-            <p className="expense-validation" role="alert">
+          {validation && invalidField === "category" && (
+            <p className="expense-validation" id="expense-validation">
               {validation}
             </p>
           )}
