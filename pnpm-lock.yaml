@@ -7,15 +7,6 @@ settings:
 importers:
 
   .:
-    devDependencies:
-      '@playwright/test':
-        specifier: 1.65.0
-        version: 1.65.0
-      '@sqlite.org/sqlite-wasm':
-        specifier: 3.54.1-build1
-        version: 3.54.1-build1
-
-  apps/kuwi-online:
     dependencies:
       '@clerk/nextjs':
         specifier: ^7.12.4
@@ -51,6 +42,9 @@ importers:
       '@playwright/test':
         specifier: 1.65.0
         version: 1.65.0
+      '@sqlite.org/sqlite-wasm':
+        specifier: 3.54.1-build1
+        version: 3.54.1-build1
       '@tailwindcss/postcss':
         specifier: ^4.3.5
         version: 4.3.5

@@ -10,7 +10,7 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
   },
   webServer: {
-    command: "pnpm --filter @kuwi/online dev",
+    command: "pnpm dev",
     url: "http://localhost:4184",
     reuseExistingServer: !process.env.CI,
     env: {

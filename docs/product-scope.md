@@ -36,7 +36,7 @@ The investigation now uses a CLI fallback; see
 
 ## Current implementation
 
-The [web app](../apps/kuwi-online/README.md) supports profile setup and
+The [web app](../README.md) supports profile setup and
 Debit, Assets and Credit accounts. People can choose a Philippine provider,
 customize the name and log expenses. Home shows net worth per currency and
 seven days of spending in the preferred currency. Activity searches the most

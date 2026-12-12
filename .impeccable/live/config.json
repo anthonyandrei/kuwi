@@ -1,5 +1,5 @@
 {
-  "files": ["apps/kuwi/dist/**/*.html"],
+  "files": [".next/server/app/**/*.html"],
   "insertBefore": "</body>",
   "commentSyntax": "html",
   "cspChecked": true

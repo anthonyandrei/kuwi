@@ -3,7 +3,7 @@
 Updated: 2026-11-08
 
 The retired Expo client used this SQLite model. For the active app, see
-[the Convex schema](../apps/kuwi-online/convex/schema.ts) and
+[the Convex schema](../convex/schema.ts) and
 [ADR-0010](adr/0010-retire-the-local-client.md).
 
 ## Reference basis and limits

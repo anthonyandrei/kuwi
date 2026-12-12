@@ -22,5 +22,5 @@ jobs:
         if: failure()
         with:
           name: browser-test-results
-          path: apps/kuwi-online/test-results/
+          path: test-results/
           if-no-files-found: ignore
