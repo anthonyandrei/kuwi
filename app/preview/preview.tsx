@@ -105,7 +105,13 @@ function sample(today: string, accounts: Account[]): Expense[] {
 
 export function Preview({ today }: { today: string }) {
   const [accounts, setAccounts] = useState(initialAccounts);
-  const [rows, setRows] = useState(() => sample(today, accounts));
+  const [rows, setRows] = useState(() =>
+    sample(today, accounts).map((entry, i) => ({
+      ...entry,
+      id: String(i) as Ledger["expenses"][number]["id"],
+      revision: 0,
+    })),
+  );
   const posted = rows.map((row) => ({ ...row, planned: false }));
   const sources = accounts.map((a) => ({ ...a, type: a.accountType }));
   const daily: Record<string, number> = {};
@@ -115,7 +121,6 @@ export function Preview({ today }: { today: string }) {
       if (source.currencyCode === "PHP") daily[row.date] = (daily[row.date] ?? 0) + row.amountMinor;
       return {
         ...row,
-        id: String(index) as Ledger["expenses"][number]["id"],
         createdAt: rows.length - index,
         note: row.note ?? "",
         accountName: source.name,
@@ -128,7 +133,7 @@ export function Preview({ today }: { today: string }) {
     accounts: sources.map((a) => ({ ...a, balanceMinor: deriveAccountBalance(a, posted) })),
     netWorthByCurrency: deriveNetWorth(sources, posted),
     daily,
-    expenses: expenses.slice(0, 100),
+    expenses,
     expenseCategories: categories,
   };
   const budgets = [300000, 150000, 200000, 350000].map((limit, i) => ({
@@ -151,7 +156,7 @@ export function Preview({ today }: { today: string }) {
         ledger={ledger}
         today={today}
         budgets={budgets}
-        accountEditor={
+        accountEditor={(onCreated) => (
           <AccountEditor
             busy={false}
             error=""
@@ -172,12 +177,23 @@ export function Preview({ today }: { today: string }) {
                   creditLimitMinor: values.creditLimitMinor ?? null,
                 },
               ]);
+              onCreated(id);
               return true;
             }}
           />
-        }
+        )}
         save={async (entry) => {
-          setRows((previous) => [entry, ...previous]);
+          const receipt = { id: crypto.randomUUID() as Ledger["expenses"][number]["id"], revision: 0 };
+          setRows((previous) => [{ ...entry, ...receipt }, ...previous]);
+          return receipt;
+        }}
+        revise={async ({ id, revision }, change) => {
+          if (!rows.some((row) => row.id === id && row.revision === revision)) return false;
+          setRows((previous) =>
+            change === "undo"
+              ? previous.filter((row) => row.id !== id)
+              : previous.map((row) => (row.id === id ? { ...change, id, revision: revision + 1 } : row)),
+          );
           return true;
         }}
       />

@@ -22,6 +22,24 @@ const banks: Record<Provider, string> = {
   rcbc: "RCBC",
   metrobank: "Metrobank",
 };
+function ProviderMark({ provider }: { provider: Provider }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const logo = new Image();
+    logo.onerror = () => setFailed(true);
+    const extension = provider === "gotyme" || provider === "metrobank" ? "ico" : "png";
+    logo.src = `/grove/${provider}.${extension}`;
+    return () => {
+      logo.onerror = null;
+    };
+  }, [provider]);
+  return (
+    <span className="bank" data-bank={failed ? undefined : provider} aria-hidden="true">
+      {failed ? banks[provider].slice(0, 2).toUpperCase() : null}
+    </span>
+  );
+}
+
 export function ProviderPicker({
   selected,
   onChoose,
@@ -55,7 +73,7 @@ export function ProviderPicker({
                 search("");
               }}
             >
-              <span className="bank" data-bank={key} />
+              <ProviderMark provider={key} />
               {banks[key]}
             </button>
           ))}
@@ -107,10 +125,11 @@ function Icon({ name }: { name: string }) {
 }
 
 function Bank({ account }: { account: Account }) {
-  const key = account.provider;
-  return (
-    <span className="bank" data-bank={key} aria-hidden="true">
-      {key ? null : account.name.slice(0, 1)}
+  return account.provider ? (
+    <ProviderMark key={account.provider} provider={account.provider} />
+  ) : (
+    <span className="bank" aria-hidden="true">
+      {account.name.slice(0, 1)}
     </span>
   );
 }
@@ -123,17 +142,21 @@ function ExpenseValidation({ message }: { message: string }) {
   );
 }
 
+type Posting = Ledger["expenses"][number];
+type Receipt = Pick<Posting, "id" | "revision">;
+
 type Props = {
   ledger: Ledger;
   today: string;
-  save: (entry: Expense) => Promise<boolean>;
+  save: (entry: Expense) => Promise<Receipt | null>;
+  revise: (receipt: Receipt, change: Expense | "undo") => Promise<boolean>;
   busy?: boolean;
   error?: string;
-  accountEditor?: ReactNode;
+  accountEditor?: (onCreated: (id: Account["id"]) => void) => ReactNode;
   budgets?: { label: string; limit: number; spent: number }[];
 };
 
-export function Grove({ ledger, today, save, busy, error, accountEditor, budgets }: Props) {
+export function Grove({ ledger, today, save, revise, busy, error, accountEditor, budgets }: Props) {
   const { accounts, expenses, profile, expenseCategories: categories } = ledger;
   const [light, setLight] = useState("day");
   useEffect(() => {
@@ -161,8 +184,15 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
   const categoryRef = useRef<HTMLSelectElement | null>(null);
   const categoryChoicesRef = useRef<HTMLDivElement | null>(null);
   const dateRef = useRef<HTMLInputElement | null>(null);
+  const [walletId, setWalletId] = useState<Account["id"] | undefined>();
+  const walletAccount = accounts.find((a) => a.id === walletId) ?? accounts.at(-1);
+  const [editing, setEditing] = useState<Posting | null>(null);
+  const [showError, setShowError] = useState(false);
+  const [undo, setUndo] = useState<Receipt | null>(null);
+  const [currencyFilter, filterCurrency] = useState("");
+  const [limit, setLimit] = useState(100);
   const [query, search] = useState("");
-  const [filter, filterAccount] = useState("");
+  const [filter, filterAccount] = useState<Account["id"] | "">("");
   const [categoryFilter, filterCategory] = useState("");
   const [day, filterDay] = useState("");
   const [message, notify] = useState("");
@@ -172,9 +202,9 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
   const [note, setNote] = useState("");
   const [amount, setAmount] = useState("");
   const [validation, warn] = useState("");
-  const [invalidField, setInvalidField] = useState<
-    "amount" | "account" | "category" | "date" | null
-  >(null);
+  const [invalidField, setInvalidField] = useState<"amount" | "account" | "category" | "date" | null>(
+    null,
+  );
   useEffect(() => {
     if (previousView.current === view) return;
     previousView.current = view;
@@ -184,9 +214,15 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
     if (previousMobileEntry.current === mobileEntry) return;
     previousMobileEntry.current = mobileEntry;
     if (!window.matchMedia("(max-width: 1023px)").matches) return;
-    if (mobileEntry) amountRef.current?.focus();
-    else addExpenseRef.current?.focus();
+    if (mobileEntry) {
+      amountRef.current?.focus();
+      amountRef.current?.parentElement?.scrollTo(0, 0);
+    } else addExpenseRef.current?.focus();
   }, [mobileEntry]);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error && !busy) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error, busy]);
   const source = accounts.find((a) => a.id === pay) ?? accounts[0];
   const currency = profile.preferredCurrency;
   const code = source?.currencyCode ?? currency;
@@ -203,6 +239,8 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
   const entries = expenses.filter(
     (e) =>
       (!filter || filter === e.accountId) &&
+      (!currencyFilter ||
+        accounts.some((a) => a.id === e.accountId && a.currencyCode === currencyFilter)) &&
       (!day || day === e.date) &&
       (!categoryFilter || categoryFilter === e.categoryId) &&
       [e.note, e.accountName, e.categoryLabel]
@@ -216,17 +254,51 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
   const sections = ["Home", "Activity", "Wallet", ...(budgets ? ["Budgets"] : [])];
   function go(next: string) {
     setView(next);
+    if (next === "Wallet") setWalletId(pay);
     notify("");
     filterAccount("");
+    filterCurrency("");
+    setLimit(100);
     filterDay("");
     filterCategory("");
     search("");
   }
+  const contextAccount = view === "Wallet" ? walletId : filter;
+  const hasDraft = Boolean(amount || note || editing || date !== today);
+  function chooseFilter(id: Account["id"] | "") {
+    filterAccount(id);
+    if (id && !hasDraft) setPay(id);
+  }
   function selectAccount(a: Account) {
     go("Activity");
-    filterAccount(a.id);
+    chooseFilter(a.id);
+  }
+  function edit(row: Posting) {
+    if (hasDraft && !window.confirm("Replace your current draft with this expense?")) return;
+    const account = accounts.find((a) => a.id === row.accountId)!;
+    reset();
+    notify("");
+    setEditing(row);
+    setPay(row.accountId);
+    setCategory(row.categoryId);
+    setDate(row.date);
+    setNote(row.note);
+    const digits = currencyPrecision[account.currencyCode];
+    const raw = String(row.amountMinor).padStart(digits + 1, "0");
+    setAmount(digits ? raw.slice(0, -digits) + "." + raw.slice(-digits) : raw);
+    if (window.matchMedia("(max-width: 1023px)").matches) open(true);
+    else amountRef.current?.focus();
+  }
+  async function undoSave() {
+    if (!undo || busy) return;
+    const ok = await revise(undo, "undo");
+    notify(ok ? "Expense undone" : "Couldn’t undo. Check the latest entry in Activity.");
+    if (ok) setUndo(null);
   }
   function reset() {
+    setEditing(null);
+    setShowError(false);
+    if (contextAccount) setPay(contextAccount);
     setAmount("");
     setNote("");
     setDate(today);
@@ -309,18 +381,39 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
     setInvalidField(null);
     notify("");
     if (
-      await save({
-        accountId: source.id,
-        categoryId: category,
-        amountMinor: value,
-        date,
-        ...(note.trim() ? { note: note.trim() } : {}),
-      })
-    ) {
-      reset();
-      open(false);
-      notify("Expense saved · " + source.name);
+      contextAccount &&
+      source.id !== contextAccount &&
+      !window.confirm(`Save this expense to ${source.name} (${code}) instead of the selected account?`)
+    )
+      return;
+    setShowError(true);
+    const entry = {
+      accountId: source.id,
+      categoryId: category,
+      amountMinor: value,
+      date,
+      ...(note.trim() ? { note: note.trim() } : {}),
+    };
+    if (editing) {
+      if (!(await revise(editing, entry))) return;
+      setUndo(null);
+    } else {
+      const receipt = await save(entry);
+      if (!receipt) return;
+      setUndo(receipt);
     }
+    reset();
+    open(false);
+    if (view === "Activity") {
+      go("Activity");
+      filterAccount(source.id);
+      setPay(source.id);
+    } else if (view === "Wallet") {
+      setWalletId(source.id);
+      setPay(source.id);
+    }
+    notify((editing ? "Expense updated · " : "Expense saved · ") + source.name);
+    window.scrollTo(0, 0);
   }
   const nav = (
     <nav aria-label="Main">
@@ -344,10 +437,15 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
       </button>
     </nav>
   );
-  const list = (
+  const accountList = (items: Account[], selected?: Account) => (
     <div className="account-list">
-      {accounts.map((a) => (
-        <button key={a.id} data-provider={a.provider} onClick={() => selectAccount(a)}>
+      {items.map((a) => (
+        <button
+          key={a.id}
+          data-selected={selected ? selected.id === a.id : undefined}
+          data-provider={a.provider}
+          onClick={() => selectAccount(a)}
+        >
           <Bank account={a} />
           <span>
             {a.name}
@@ -410,6 +508,9 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
                 </>
               )}
             </p>
+            <button type="button" className="text-action" disabled={busy} onClick={() => edit(e)}>
+              Edit expense
+            </button>
           </details>
         </Fragment>
       ))
@@ -440,25 +541,32 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
               <Icon name="Wallet" />
             </button>
           </div>
-          {list}
+          {accountList(accounts)}
         </div>
       </aside>
       <section className="workspace">
         {message && (
           <p className="notice" role="status">
             {message}
+            {undo && (
+              <button type="button" disabled={busy} className="text-action" onClick={undoSave}>
+                Undo
+              </button>
+            )}
           </p>
         )}
         {view === "Home" ? (
           <>
             <section className="landscape">
               <div className="heading">
-                <h1 ref={headingRef} tabIndex={-1}>Hi, {profile.preferredName}</h1>
+                <h1 ref={headingRef} tabIndex={-1}>
+                  Hi, {profile.preferredName}
+                </h1>
                 {visibility}
               </div>
               {worth}
             </section>
-            <div className="mobile">{list}</div>
+            <div className="mobile">{accountList(accounts)}</div>
             <div className="spending-container">
               <div className="spending">
                 <div>
@@ -484,6 +592,7 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
                         onClick={() => {
                           go("Activity");
                           filterDay(d);
+                          filterCurrency(currency);
                         }}
                       >
                         <i
@@ -512,19 +621,60 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
         ) : (
           <>
             <div className="heading">
-              <h1 ref={headingRef} tabIndex={-1}>{view}</h1>
+              <h1 ref={headingRef} tabIndex={-1}>
+                {view}
+              </h1>
               {visibility}
             </div>
             {view === "Wallet" && (
               <>
+                {accountEditor?.((id) => {
+                  setWalletId(id);
+                  if (!hasDraft) setPay(id);
+                })}
                 <div className="summary">{worth}</div>
-                {list}
-                {accountEditor}
+                {walletAccount && (
+                  <div className="wallet-detail">
+                    <label className="desktop">
+                      Account details
+                      <select
+                        value={walletAccount.id}
+                        onChange={(event) => {
+                          const id = event.target.value as Account["id"];
+                          setWalletId(id);
+                          if (!hasDraft) setPay(id);
+                        }}
+                      >
+                        {accounts.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name} · {a.currencyCode}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {accountList(accounts, walletAccount)}
+                    <dl className="desktop">
+                      <dt>
+                        {walletAccount.accountType === "credit" ? "Opening debt" : "Opening balance"}
+                      </dt>
+                      <dd>{money(walletAccount.openingBalanceMinor, walletAccount.currencyCode)}</dd>
+                      {walletAccount.creditLimitMinor !== null && (
+                        <>
+                          <dt>Credit limit</dt>
+                          <dd>{money(walletAccount.creditLimitMinor, walletAccount.currencyCode)}</dd>
+                        </>
+                      )}
+                    </dl>
+                    <button className="desktop text-action" onClick={() => selectAccount(walletAccount)}>
+                      View activity
+                    </button>
+                  </div>
+                )}
               </>
             )}
             {view === "Activity" && (
               <>
-                <small>Up to 100 recent expenses</small>
+                <small>Search all expenses</small>
                 <input
                   className="search"
                   type="search"
@@ -537,7 +687,7 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
                   <select
                     aria-label="Filter account"
                     value={filter}
-                    onChange={(e) => filterAccount(e.target.value)}
+                    onChange={(e) => chooseFilter(e.target.value as Account["id"] | "")}
                   >
                     <option value="">All accounts</option>
                     {accounts.map((a) => (
@@ -558,6 +708,16 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
                       </option>
                     ))}
                   </select>
+                  <select
+                    aria-label="Filter currency"
+                    value={currencyFilter}
+                    onChange={(e) => filterCurrency(e.target.value)}
+                  >
+                    <option value="">All currencies</option>
+                    {ledger.netWorthByCurrency.map(({ currencyCode }) => (
+                      <option key={currencyCode}>{currencyCode}</option>
+                    ))}
+                  </select>
                   <input
                     type="date"
                     aria-label="Filter date"
@@ -565,7 +725,12 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
                     onChange={(e) => filterDay(e.target.value)}
                   />
                 </div>
-                {history(entries)}
+                {history(entries.slice(0, limit))}
+                {entries.length > limit && (
+                  <button className="text-action" onClick={() => setLimit(limit + 100)}>
+                    Show older expenses ({entries.length - limit} more)
+                  </button>
+                )}
               </>
             )}
             {view === "Budgets" && (
@@ -603,190 +768,200 @@ export function Grove({ ledger, today, save, busy, error, accountEditor, budgets
           </select>
         </label>
       </section>
-      <form className="entry" onSubmit={submit}>
+      <form
+        className="entry"
+        onSubmit={submit}
+        onKeyDown={(event) => {
+          if (mobileEntry && event.key === "Escape" && !busy) open(false);
+        }}
+      >
         <fieldset disabled={busy}>
-          <div className="heading">
-            <h2>New expense</h2>
-            <button type="button" className="desktop" onClick={reset}>
-              Reset
-            </button>
-            <button type="button" className="mobile" aria-label="Close" onClick={() => open(false)}>
-              <Icon name="Close" />
-            </button>
-          </div>
-          <input
-            className="expression"
-            name="amount"
-            aria-label="Amount or calculation"
-            aria-invalid={invalidField === "amount" ? true : undefined}
-            aria-describedby={invalidField === "amount" ? "expense-validation" : undefined}
-            inputMode="none"
-            maxLength={64}
-            placeholder="Enter amount"
-            ref={amountRef}
-            value={amount}
-            onChange={(e) => updateAmount(e.target.value)}
-          />
-          <output aria-live="polite">
-            {amount && value === null ? "…" : formatMinorUnits(value ?? 0, code)} <small>{code}</small>
-          </output>
-          {validation && invalidField === "amount" && (
-            <ExpenseValidation message={validation} />
-          )}
-          <label className="pay">
-            {source && <Bank account={source} />}Pay from
-            <select
-              aria-label="Pay from"
-              aria-invalid={invalidField === "account" ? true : undefined}
-              aria-describedby={invalidField === "account" ? "expense-validation" : undefined}
-              ref={accountRef}
-              value={source?.id}
-              onChange={(e) => {
-                const next = accounts[e.target.selectedIndex];
-                if (
-                  next.currencyCode !== code &&
-                  amount &&
-                  !window.confirm("Clear this amount and switch to " + next.currencyCode + "?")
-                )
-                  return;
-                if (next.currencyCode !== code) setAmount("");
-                setPay(next.id);
-                clearSelectionValidation("account");
-              }}
-            >
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} · {a.currencyCode}
-                </option>
-              ))}
-            </select>
-          </label>
-          {source && (
-            <small>
-              {source.accountType === "credit" ? "Owed" : "Balance"} {money(source.balanceMinor, code)}
-            </small>
-          )}
-          {validation && invalidField === "account" && (
-            <ExpenseValidation message={validation} />
-          )}
-          <div
-            className="picks"
-            role="group"
-            aria-label="Recent categories"
-            aria-describedby={invalidField === "category" ? "expense-validation" : undefined}
-            tabIndex={-1}
-            ref={categoryChoicesRef}
-          >
-            {recent
-              .map((id) => categories.find((c) => c.id === id)!)
-              .map((c) => (
-                <button
-                  type="button"
-                  key={c.id}
-                  aria-pressed={category === c.id}
-                  aria-describedby={invalidField === "category" ? "expense-validation" : undefined}
-                  onClick={() => {
-                    setCategory(c.id);
-                    clearSelectionValidation("category");
-                  }}
-                >
-                  <Icon name={c.label} />
-                  {c.label}
-                </button>
-              ))}
-          </div>
-          {categories.length > 4 && (
-            <label>
-              Category
+          <div className="entry-fields">
+            <div className="heading">
+              <h2>{editing ? "Edit expense" : "New expense"}</h2>
+              <button type="button" className={editing ? "" : "desktop"} onClick={reset}>
+                {editing ? "Cancel edit" : "Reset"}
+              </button>
+              <button type="button" className="mobile" aria-label="Close" onClick={() => open(false)}>
+                <Icon name="Close" />
+              </button>
+            </div>
+            <input
+              className="expression"
+              name="amount"
+              aria-label="Amount or calculation"
+              aria-invalid={invalidField === "amount" ? true : undefined}
+              aria-describedby={invalidField === "amount" ? "expense-validation" : undefined}
+              inputMode="none"
+              maxLength={64}
+              placeholder="Enter amount"
+              ref={amountRef}
+              value={amount}
+              onChange={(e) => updateAmount(e.target.value)}
+            />
+            <output aria-live="polite">
+              {amount && value === null ? "…" : formatMinorUnits(value ?? 0, code)} <small>{code}</small>
+            </output>
+            {validation && invalidField === "amount" && <ExpenseValidation message={validation} />}
+            <label className="pay">
+              {source && <Bank account={source} />}Pay from
               <select
-                value={category}
-                aria-invalid={invalidField === "category" ? true : undefined}
-                aria-describedby={invalidField === "category" ? "expense-validation" : undefined}
-                ref={categoryRef}
+                aria-label="Pay from"
+                aria-invalid={invalidField === "account" ? true : undefined}
+                aria-describedby={invalidField === "account" ? "expense-validation" : undefined}
+                ref={accountRef}
+                value={source?.id}
                 onChange={(e) => {
-                  setCategory(categories[e.target.selectedIndex].id);
-                  clearSelectionValidation("category");
+                  const next = accounts[e.target.selectedIndex];
+                  if (
+                    next.currencyCode !== code &&
+                    amount &&
+                    !window.confirm("Clear this amount and switch to " + next.currencyCode + "?")
+                  )
+                    return;
+                  if (next.currencyCode !== code) setAmount("");
+                  setPay(next.id);
+                  clearSelectionValidation("account");
                 }}
               >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} · {a.currencyCode}
                   </option>
                 ))}
               </select>
             </label>
-          )}
-          {validation && invalidField === "category" && (
-            <ExpenseValidation message={validation} />
-          )}
-          <div className="meta">
-            <label>
-              Date
-              <input
-                type="date"
-                required
-                max={today}
-                aria-invalid={invalidField === "date" ? true : undefined}
-                aria-describedby={invalidField === "date" ? "expense-validation" : undefined}
-                ref={dateRef}
-                value={date}
-                onChange={(e) => {
-                  setDate(e.target.value);
-                  if (invalidField === "date") {
-                    warn("");
-                    setInvalidField(null);
-                  }
-                }}
-              />
-              {validation && invalidField === "date" && (
-                <ExpenseValidation message={validation} />
-              )}
-            </label>
-            <label>
-              Note
-              <input
-                placeholder="Optional"
-                maxLength={500}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </label>
+            {contextAccount && contextAccount !== source?.id && (
+              <p className="account-warning" role="status">
+                {view} shows {accounts.find((a) => a.id === contextAccount)?.name}. This expense uses{" "}
+                {source?.name} ({code}).
+              </p>
+            )}
+            {source && (
+              <small>
+                {source.accountType === "credit" ? "Owed" : "Balance"} {money(source.balanceMinor, code)}
+              </small>
+            )}
+            {validation && invalidField === "account" && <ExpenseValidation message={validation} />}
+            <div
+              className="picks"
+              role="group"
+              aria-label="Recent categories"
+              aria-describedby={invalidField === "category" ? "expense-validation" : undefined}
+              tabIndex={-1}
+              ref={categoryChoicesRef}
+            >
+              {recent
+                .map((id) => categories.find((c) => c.id === id)!)
+                .map((c) => (
+                  <button
+                    type="button"
+                    key={c.id}
+                    aria-pressed={category === c.id}
+                    aria-describedby={invalidField === "category" ? "expense-validation" : undefined}
+                    onClick={() => {
+                      setCategory(c.id);
+                      clearSelectionValidation("category");
+                    }}
+                  >
+                    <Icon name={c.label} />
+                    {c.label}
+                  </button>
+                ))}
+            </div>
+            {categories.length > 4 && (
+              <label>
+                Category
+                <select
+                  value={category}
+                  aria-invalid={invalidField === "category" ? true : undefined}
+                  aria-describedby={invalidField === "category" ? "expense-validation" : undefined}
+                  ref={categoryRef}
+                  onChange={(e) => {
+                    setCategory(categories[e.target.selectedIndex].id);
+                    clearSelectionValidation("category");
+                  }}
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {validation && invalidField === "category" && <ExpenseValidation message={validation} />}
+            <div className="meta">
+              <label>
+                Date
+                <input
+                  type="date"
+                  required
+                  max={today}
+                  aria-invalid={invalidField === "date" ? true : undefined}
+                  aria-describedby={invalidField === "date" ? "expense-validation" : undefined}
+                  ref={dateRef}
+                  value={date}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    if (invalidField === "date") {
+                      warn("");
+                      setInvalidField(null);
+                    }
+                  }}
+                />
+                {validation && invalidField === "date" && <ExpenseValidation message={validation} />}
+              </label>
+              <label>
+                Note
+                <input
+                  placeholder="Optional"
+                  maxLength={500}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </label>
+            </div>
+            <div className="keys">
+              {[
+                "C",
+                "/",
+                "*",
+                "⌫",
+                "7",
+                "8",
+                "9",
+                "-",
+                "4",
+                "5",
+                "6",
+                "+",
+                "1",
+                "2",
+                "3",
+                "=",
+                "0",
+                "00",
+                ".",
+              ].map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  disabled={k === "." && !currencyPrecision[code]}
+                  onClick={() => key(k)}
+                >
+                  {k === "*" ? "×" : k === "/" ? "÷" : k}
+                </button>
+              ))}
+            </div>
+            {showError && error && !validation && (
+              <p ref={errorRef} className="expense-save-error" role="status">
+                {error}
+              </p>
+            )}
           </div>
-          <div className="keys">
-            {[
-              "C",
-              "/",
-              "*",
-              "⌫",
-              "7",
-              "8",
-              "9",
-              "-",
-              "4",
-              "5",
-              "6",
-              "+",
-              "1",
-              "2",
-              "3",
-              "=",
-              "0",
-              "00",
-              ".",
-            ].map((k) => (
-              <button
-                key={k}
-                type="button"
-                disabled={k === "." && !currencyPrecision[code]}
-                onClick={() => key(k)}
-              >
-                {k === "*" ? "×" : k === "/" ? "÷" : k}
-              </button>
-            ))}
-          </div>
-          {error && !validation && <p className="expense-save-error" role="status">{error}</p>}
-          <button className="save" type="submit">
-            {busy ? "Saving…" : "Save expense"}
+          <button disabled={busy} className="save" type="submit">
+            {busy ? "Saving…" : editing ? "Save changes" : "Save expense"}
           </button>
         </fieldset>
       </form>

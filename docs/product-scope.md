@@ -39,8 +39,10 @@ The investigation now uses a CLI fallback; see
 The [web app](../README.md) supports profile setup and
 Debit, Assets and Credit accounts. People can choose a Philippine provider,
 customize the name and log expenses. Home shows net worth per currency and
-seven days of spending in the preferred currency. Activity searches the most
-recent 100 expenses. Wallet shows accounts and supports account creation.
+seven days of spending in the preferred currency. Activity searches the full
+expense history and displays 100 matches at a time. People can undo a new
+expense from its confirmation or edit a saved expense in Activity. Wallet
+shows account details and supports account creation.
 
 The development preview uses sample data, including monthly budgets. Persistent
 budgets, income, planned transactions, transfers and backup/restore remain open.

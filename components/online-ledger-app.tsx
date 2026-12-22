@@ -80,10 +80,11 @@ function LedgerWorkspace() {
   }, []);
   const ledger = useQuery(
     api.ledger.getLedger,
-    isAuthenticated ? { spendingStart: lastWeek(today)[0] } : "skip",
+    isAuthenticated ? { spendingStart: lastWeek(today)[0], fullHistory: true } : "skip",
   );
   const completeSetup = useMutation(api.ledger.completeSetup);
   const addAccount = useMutation(api.ledger.createAccount);
+  const reviseExpense = useMutation(api.ledger.reviseExpense);
   const createExpense = useMutation(api.ledger.createExpense);
   const [setupError, setSetupError] = useState("");
   const [setupBusy, setSetupBusy] = useState(false);
@@ -184,7 +185,7 @@ function LedgerWorkspace() {
       today={today}
       busy={expenseBusy}
       error={expenseError}
-      accountEditor={
+      accountEditor={(onCreated) => (
         <AccountEditor
           busy={accountBusy}
           error={accountError}
@@ -194,8 +195,16 @@ function LedgerWorkspace() {
             setAccountBusy(true);
             setAccountError("");
             try {
-              await addAccount({ ...values, operationId });
+              const result = await addAccount({ ...values, operationId });
               resolvePendingOperation("account", accountAttempt);
+              if (result.conflict) {
+                const saved = ledger.accounts.find((a) => a.id === result.accountId);
+                setAccountError(
+                  `Your previous account was saved as ${saved?.name ?? "an account in Wallet"}. This draft is separate. Save again to add it.`,
+                );
+                return false;
+              }
+              onCreated(result.accountId);
               return true;
             } catch {
               setAccountError(
@@ -207,20 +216,49 @@ function LedgerWorkspace() {
             }
           }}
         />
-      }
+      )}
+      revise={async ({ id, revision }, change) => {
+        setExpenseBusy(true);
+        setExpenseError("");
+        try {
+          const updated = await reviseExpense({ expenseId: id, revision, change });
+          if (!updated && change !== "undo") {
+            setExpenseError(
+              "This expense changed elsewhere. Cancel this edit and reopen it in Activity.",
+            );
+          }
+          return updated;
+        } catch {
+          if (change !== "undo")
+            setExpenseError("Couldn’t confirm changes. Check Activity before retrying.");
+          return false;
+        } finally {
+          setExpenseBusy(false);
+        }
+      }}
       save={async (values) => {
         const operationId = pendingOperationId("expense", expenseAttempt);
         setExpenseBusy(true);
         setExpenseError("");
         try {
-          await createExpense({ ...values, operationId });
+          const result = await createExpense({ ...values, operationId });
           resolvePendingOperation("expense", expenseAttempt);
-          return true;
+          const saved = ledger.expenses.find((e) => e.id === result.expenseId);
+          if (result.conflict || (result.replayed && (!saved || saved.revision > 0))) {
+            const status = saved
+              ? `was saved to ${saved.accountName} on ${saved.date}`
+              : "was processed earlier";
+            setExpenseError(
+              `Your previous expense ${status}. Check Activity. Save again only to add a separate expense.`,
+            );
+            return null;
+          }
+          return { id: result.expenseId, revision: 0 };
         } catch {
           setExpenseError(
             "Kuwi could not confirm the save. Check your connection and retry with the same details.",
           );
-          return false;
+          return null;
         } finally {
           setExpenseBusy(false);
         }
@@ -251,6 +289,7 @@ function SetupForm({
   const [currencyCode, setCurrencyCode] = useState<CurrencyCode>("PHP");
   const [accountCurrencyTouched, setAccountCurrencyTouched] = useState(false);
   const [provider, setProvider] = useState<Provider>();
+  const [nameTouched, setNameTouched] = useState(false);
   const [nickname, setNickname] = useState("");
   const [accountType, setAccountType] = useState<AccountType>("debit");
   const [validationError, setValidationError] = useState("");
@@ -321,7 +360,7 @@ function SetupForm({
             ))}
           </select>
           <span className="font-normal text-muted-foreground">
-            Used as the default currency for new accounts.
+            Home counts spending in this currency only. New accounts use it by default.
           </span>
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -329,15 +368,18 @@ function SetupForm({
             selected={provider}
             onChoose={(key, name) => {
               setProvider(key);
-              setNickname(name);
-              if (key) setCurrencyCode("PHP");
+              if (!nameTouched) setNickname(name);
+              if (!accountCurrencyTouched) setCurrencyCode(key ? "PHP" : preferredCurrency);
             }}
           />
           <label className={labelClass} htmlFor="accountName">
             First account name
             <Input
               value={nickname}
-              onChange={(event) => setNickname(event.target.value)}
+              onChange={(event) => {
+                setNameTouched(true);
+                setNickname(event.target.value);
+              }}
               id="accountName"
               name="accountName"
               maxLength={80}

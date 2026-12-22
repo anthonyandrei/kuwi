@@ -64,6 +64,8 @@ export default defineSchema({
     date: v.string(),
     note: v.optional(v.string()),
     planned: v.boolean(),
+    revision: v.optional(v.number()),
+    voided: v.optional(v.boolean()),
     createdAt: v.number(),
   }).index("by_account_date", ["accountId", "date"]),
 

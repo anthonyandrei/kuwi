@@ -34,7 +34,7 @@ function requireTrimmed(value: string, fieldName: string, maxLength: number): st
 }
 
 export const getLedger = query({
-  args: { spendingStart: v.optional(v.string()) },
+  args: { fullHistory: v.optional(v.boolean()), spendingStart: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const ownerId = await requireLedgerOwner(ctx.auth);
     const profile = await ctx.db
@@ -54,23 +54,18 @@ export const getLedger = query({
 
     const accountDetails = await Promise.all(accountRows.map(async (account) => {
       assertLedgerOwner(account.ownerId, ownerId);
-      const [adjustments, expenses, recentExpenses] = await Promise.all([
+      const [adjustments, expenses] = await Promise.all([
         ctx.db.query("accountAdjustments")
           .withIndex("by_account", (range) => range.eq("accountId", account._id))
           .collect(),
         ctx.db.query("expenses")
           .withIndex("by_account_date", (range) => range.eq("accountId", account._id))
           .collect(),
-        ctx.db.query("expenses")
-          .withIndex("by_account_date", (range) => range.eq("accountId", account._id))
-          .order("desc")
-          .take(100),
       ]);
       return {
         account,
         openingBalanceMinor: adjustments.reduce((total, adjustment) => total + adjustment.amountMinor, 0),
-        expenses,
-        recentExpenses,
+        expenses: expenses.filter((row) => !row.voided),
       };
     }));
 
@@ -100,13 +95,14 @@ export const getLedger = query({
       };
     });
 
-    const expenses = accountDetails.flatMap(({ account, recentExpenses: rows }) => rows.map((expense) => {
+    const expenses = accountDetails.flatMap(({ account, expenses: rows }) => rows.map((expense) => {
       assertLedgerOwner(account.ownerId, ownerId);
       const category = categoriesById.get(expense.categoryId);
       if (!category) throw new Error("An expense category could not be found.");
       assertLedgerOwner(category.ownerId, ownerId);
       return {
         id: expense._id,
+        revision: expense.revision ?? 0,
         accountId: account._id,
         accountName: account.name,
         categoryId: category._id,
@@ -116,7 +112,7 @@ export const getLedger = query({
         note: expense.note ?? "",
         createdAt: expense.createdAt,
       };
-    })).sort((left, right) => right.date.localeCompare(left.date) || right.createdAt - left.createdAt).slice(0, 100);
+    })).sort((left, right) => right.date.localeCompare(left.date) || right.createdAt - left.createdAt).slice(0, args.fullHistory ? undefined : 100);
 
     const balanceAccounts = accountDetails.map(({ account, openingBalanceMinor }) => ({
       id: String(account._id),
@@ -258,7 +254,7 @@ export const createAccount = mutation({
     if (existing) {
       assertLedgerOwner(existing.ownerId, ownerId);
       if (existing.requestFingerprint !== requestFingerprint) {
-        throw new Error("This retry ID already belongs to a different account change.");
+        return { accountId: existing.accountId, replayed: true, conflict: true };
       }
       return { accountId: existing.accountId, replayed: true };
     }
@@ -322,7 +318,7 @@ export const createExpense = mutation({
     if (existing) {
       assertLedgerOwner(existing.ownerId, ownerId);
       if (existing.requestFingerprint !== requestFingerprint) {
-        throw new Error("This retry ID already belongs to a different expense.");
+        return { expenseId: existing.expenseId, replayed: true, conflict: true };
       }
       return { expenseId: existing.expenseId, replayed: true };
     }
@@ -354,5 +350,46 @@ export const createExpense = mutation({
       createdAt: now,
     });
     return { expenseId, replayed: false };
+  },
+});
+
+// Retain the original operation receipt even when its posting is corrected or undone.
+export const reviseExpense = mutation({
+  args: {
+    expenseId: v.id("expenses"),
+    revision: v.number(),
+    change: v.union(v.literal("undo"), v.object({
+      accountId: v.id("accounts"),
+      categoryId: v.id("expenseCategories"),
+      amountMinor: v.number(),
+      date: v.string(),
+      note: v.optional(v.string()),
+    })),
+  },
+  handler: async (ctx, { expenseId, revision, change }) => {
+    const owner = await requireLedgerOwner(ctx.auth);
+    const row = await ctx.db.get(expenseId);
+    if (!row) throw new Error("Expense unavailable.");
+    const original = await ctx.db.get(row.accountId);
+    if (!original) throw new Error("Account unavailable.");
+    assertLedgerOwner(original.ownerId, owner);
+    if (row.voided || row.planned || (row.revision ?? 0) !== revision) return false;
+    if (change === "undo") {
+      await ctx.db.patch("expenses", expenseId, { voided: true, revision: revision + 1 });
+    } else {
+      const account = await ctx.db.get(change.accountId);
+      const category = await ctx.db.get(change.categoryId);
+      if (!account || !category) throw new Error("Account or category unavailable.");
+      assertLedgerOwner(account.ownerId, owner);
+      assertLedgerOwner(category.ownerId, owner);
+      assertAmount(change.amountMinor, false, "Expense amount");
+      if (!isValidDateOnly(change.date) || (change.note?.length ?? 0) > 500) {
+        throw new Error("Check the date and note.");
+      }
+      await ctx.db.patch("expenses", expenseId, {
+        ...change, note: change.note?.trim() || undefined, revision: revision + 1,
+      });
+    }
+    return true;
   },
 });

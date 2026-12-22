@@ -33,6 +33,10 @@ export function AccountEditor({
 }) {
   const [shown, setShown] = useState(false);
   const [provider, setProvider] = useState<Provider>();
+  const [nameTouched, setNameTouched] = useState(false);
+  const [currencyTouched, setCurrencyTouched] = useState(false);
+  const [opening, setOpening] = useState("0");
+  const [creditLimit, setCreditLimit] = useState("0");
   const [nickname, setNickname] = useState("");
   const [accountType, setAccountType] = useState<AccountType>("debit");
   const [currencyCode, setCurrencyCode] = useState<CurrencyCode>(defaultCurrency);
@@ -62,13 +66,20 @@ export function AccountEditor({
       ...(provider ? { provider } : {}),
       ...(accountType === "credit" ? { creditLimitMinor: creditLimitMinor ?? 0 } : {}),
     });
-    if (saved) {
-      setShown(false);
-      setProvider(undefined);
-      setNickname("");
-      setAccountType("debit");
-      setCurrencyCode(defaultCurrency);
-    }
+    if (saved) clearDraft();
+  }
+
+  function clearDraft() {
+    setOpening("0");
+    setCreditLimit("0");
+    setNameTouched(false);
+    setCurrencyTouched(false);
+    setValidationError("");
+    setShown(false);
+    setProvider(undefined);
+    setNickname("");
+    setAccountType("debit");
+    setCurrencyCode(defaultCurrency);
   }
 
   return (
@@ -85,15 +96,18 @@ export function AccountEditor({
             selected={provider}
             onChoose={(key, name) => {
               setProvider(key);
-              setNickname(name);
-              if (key) setCurrencyCode("PHP");
+              if (!nameTouched) setNickname(name);
+              if (!currencyTouched) setCurrencyCode(key ? "PHP" : defaultCurrency);
             }}
           />
           <label className={labelClass} htmlFor="newAccountName">
             Account name
             <Input
               value={nickname}
-              onChange={(event) => setNickname(event.target.value)}
+              onChange={(event) => {
+                setNameTouched(true);
+                setNickname(event.target.value);
+              }}
               id="newAccountName"
               name="name"
               maxLength={80}
@@ -121,7 +135,10 @@ export function AccountEditor({
             <select
               id="newAccountCurrency"
               value={currencyCode}
-              onChange={(event) => setCurrencyCode(event.target.value as CurrencyCode)}
+              onChange={(event) => {
+                setCurrencyTouched(true);
+                setCurrencyCode(event.target.value as CurrencyCode);
+              }}
               className="h-12 rounded-xl border border-input bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-ring"
             >
               {currencyOptions.map((currency) => (
@@ -137,7 +154,8 @@ export function AccountEditor({
               id="newOpeningBalance"
               name="openingBalance"
               inputMode="decimal"
-              defaultValue="0"
+              value={opening}
+              onChange={(event) => setOpening(event.target.value)}
               required
               className={inputClass}
             />
@@ -149,7 +167,8 @@ export function AccountEditor({
                 id="newCreditLimit"
                 name="creditLimit"
                 inputMode="decimal"
-                defaultValue="0"
+                value={creditLimit}
+                onChange={(event) => setCreditLimit(event.target.value)}
                 required
                 className={inputClass}
               />
@@ -163,6 +182,14 @@ export function AccountEditor({
           <Button className="sm:col-span-2" type="submit" disabled={busy}>
             {busy ? "Saving account…" : "Save account"}
           </Button>
+          <button
+            type="button"
+            className="text-action sm:col-span-2"
+            disabled={busy}
+            onClick={clearDraft}
+          >
+            Discard draft
+          </button>
         </form>
       )}
     </div>

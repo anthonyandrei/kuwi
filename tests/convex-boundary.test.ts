@@ -150,4 +150,52 @@ test("a custom name keeps its provider and daily totals include expenses beyond 
   const result = await user.query(api.ledger.getLedger,{spendingStart:"2026-12-06"});
   expect(result?.daily["2026-12-09"]).toBe(10100);
   expect(result?.expenses).toHaveLength(100);
+  expect((await user.query(api.ledger.getLedger, { fullHistory: true }))?.expenses).toHaveLength(101);
+});
+
+test("edits move spending atomically, reject stale writes and keep undo safe on retry", async () => {
+  const t = convexTest(schema, convexModules);
+  const owner = t.withIdentity({ subject: "owner" });
+  const other = t.withIdentity({ subject: "other" });
+  const setup = {
+    preferredName: "A", preferredCurrency: "PHP", accountName: "Cash",
+    accountType: "debit", currencyCode: "PHP", openingBalanceMinor: 10000,
+  } as const;
+  for (const user of [owner, other]) await user.mutation(api.ledger.completeSetup, setup);
+  const read = () => owner.query(api.ledger.getLedger, { spendingStart: "2026-12-01", fullHistory: true });
+  const initial = (await read())!;
+  const foreign = (await other.query(api.ledger.getLedger, {}))!;
+  const account = {
+    operationId: "wallet", name: "Wallet", accountType: "debit",
+    currencyCode: "USD", openingBalanceMinor: 9000,
+  } as const;
+  const { accountId } = await owner.mutation(api.ledger.createAccount, account);
+  expect(await owner.mutation(api.ledger.createAccount, { ...account, name: "Changed" }))
+    .toMatchObject({ conflict: true, accountId });
+  const entry = {
+    accountId: initial.accounts[0].id, categoryId: initial.expenseCategories[0].id,
+    amountMinor: 4500, date: "2026-12-09",
+  };
+  const create = { ...entry, operationId: "receipt" };
+  const { expenseId } = await owner.mutation(api.ledger.createExpense, create);
+  expect(await owner.mutation(api.ledger.createExpense, { ...create, amountMinor: 900 }))
+    .toMatchObject({ conflict: true, expenseId });
+  const edit = { expenseId, revision: 0, change: { ...entry, accountId, amountMinor: 500 } };
+  await expect(other.mutation(api.ledger.reviseExpense, edit)).rejects.toThrow(/does not belong/);
+  await expect(owner.mutation(api.ledger.reviseExpense, {
+    ...edit, change: { ...entry, accountId: foreign.accounts[0].id },
+  })).rejects.toThrow(/does not belong/);
+  await expect(owner.mutation(api.ledger.reviseExpense, {
+    ...edit, change: { ...entry, categoryId: foreign.expenseCategories[0].id },
+  })).rejects.toThrow(/does not belong/);
+  expect(await owner.mutation(api.ledger.reviseExpense, edit)).toBe(true);
+  expect(await owner.mutation(api.ledger.reviseExpense, edit)).toBe(false);
+  const moved = (await read())!;
+  expect(moved.daily).toEqual({});
+  expect(moved.accounts.map((a) => a.balanceMinor)).toEqual([10000, 8500]);
+  expect(await owner.mutation(api.ledger.reviseExpense, { expenseId, revision: 1, change: "undo" })).toBe(true);
+  expect(await owner.mutation(api.ledger.createExpense, create)).toMatchObject({ replayed: true });
+  const undone = (await read())!;
+  expect(undone.expenses).toHaveLength(0);
+  expect(undone.accounts.map((a) => a.balanceMinor)).toEqual([10000, 9000]);
 });

@@ -149,6 +149,8 @@ test("short phone entry keeps Save clear of the keypad", async ({ page }, testIn
 
   const amount = page.getByLabel("Amount or calculation");
   const save = page.getByRole("button", { name: "Save expense" });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".keys button").last()).toBeInViewport({ ratio: 1 });
   const transactionsBeforeKey = await page.locator(".transaction").count();
   await page.locator(".keys").getByRole("button", { name: "8", exact: true }).click();
   await expect(amount).toHaveValue("8");
@@ -465,4 +467,88 @@ test("the daily ledger does not request the welcome portrait", async ({ page }) 
   await page.goto("/preview");
   await expect(page.getByRole("heading", { name: "Hi, Anthony" })).toBeVisible();
   expect(welcomeRequests).toEqual([]);
+});
+
+test("selected account follows a phone expense through save, edit and undo", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/preview");
+  await page.getByRole("button", { name: "Wallet", exact: true }).click();
+  await page.locator(".workspace .account-list button").filter({ hasText: "Travel fund" }).click();
+  const add = page.getByLabel("Add expense");
+  await add.click();
+  await expect(page.getByLabel("Pay from")).toHaveValue("Travel fund");
+  const save = page.getByRole("button", { name: "Save expense" });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  const amount = page.getByLabel("Amount or calculation");
+  await amount.fill("45");
+  await page.keyboard.press("Escape");
+  await expect(add).toBeFocused();
+  await add.click();
+  await expect(amount).toHaveValue("45");
+  await save.click();
+  await expect(page.locator(".transaction").first()).toContainText("$45.00");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".transaction")).toHaveCount(1);
+  await page.locator(".transaction").first().click();
+  await page.getByRole("button", { name: "Edit expense" }).click();
+  await expect(amount).toHaveValue("15.00");
+  await amount.fill("12.35");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.locator(".transaction")).toHaveCount(1);
+  await expect(page.locator(".transaction")).toContainText("$12.35");
+});
+
+test("chart filters by currency until explicitly cleared", async ({ page }) => {
+  await page.goto("/preview");
+  await page.locator(".bars button").nth(2).click();
+  await expect(page.getByLabel("Filter currency")).toHaveValue("PHP");
+  await expect(page.locator(".transaction")).toHaveCount(0);
+  await page.getByLabel("Filter currency").selectOption("");
+  await expect(page.locator(".transaction")).toContainText("Travel SIM");
+});
+
+test("provider choice and close preserve the entire account draft", async ({ page }) => {
+  await page.goto("/preview");
+  await page.getByRole("button", { name: "Wallet", exact: true }).click();
+  const add = page.getByRole("button", { name: "Add account" });
+  await add.click();
+  await page.locator("#newAccountName").fill("Trip");
+  await page.locator("#newAccountCurrency").selectOption("USD");
+  await page.locator("#newAccountType").selectOption("credit");
+  await page.locator("#newOpeningBalance").fill("500");
+  await page.locator("#newCreditLimit").fill("3000");
+  await page.getByRole("button", { name: "BPI", exact: true }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await add.click();
+  await expect(page.locator("#newAccountName")).toHaveValue("Trip");
+  await expect(page.locator("#newAccountCurrency")).toHaveValue("USD");
+  await expect(page.locator("#newOpeningBalance")).toHaveValue("500");
+  await expect(page.locator("#newCreditLimit")).toHaveValue("3000");
+  await page.getByRole("button", { name: "Discard draft" }).click();
+  await add.click();
+  await expect(page.locator("#newOpeningBalance")).toHaveValue("0");
+  await expect(page.locator("#newAccountName")).toHaveValue("");
+});
+
+test("a draft keeps its account and asks before posting outside the selected account", async ({ page }) => {
+  await page.goto("/preview");
+  const amount = page.getByLabel("Amount or calculation");
+  await amount.fill("22");
+  await page.locator(".sidebar .account-list button").filter({ hasText: "Travel fund" }).click();
+  await expect(page.getByLabel("Pay from")).toHaveValue("GCash");
+  await expect(page.locator(".account-warning")).toContainText("Travel fund");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("button", { name: "Save expense" }).click();
+  await expect(amount).toHaveValue("22");
+  await expect(page.locator(".notice")).toHaveCount(0);
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(page.getByLabel("Pay from")).toHaveValue("Travel fund");
+});
+
+test("unavailable provider art has a readable fallback", async ({ page }) => {
+  await page.route("**/grove/maya.png", (route) => route.abort());
+  await page.goto("/preview");
+  await page.getByRole("button", { name: "Wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Add account" }).click();
+  await expect(page.getByRole("button", { name: "Maya", exact: true }).locator(".bank")).toHaveText("MA");
 });
