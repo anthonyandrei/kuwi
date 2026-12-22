@@ -9,7 +9,6 @@ import { dateKey, lastWeek } from "@/src/dates";
 import { Grove, ProviderPicker, type Provider } from "./grove";
 import {
   currencyPrecision,
-  parseAmountToMinorUnits,
   type AccountType,
   type CurrencyCode,
 } from "@/src/ledger";
@@ -22,7 +21,14 @@ import {
   type PendingOperationKind,
 } from "@/src/pendingOperations";
 
-import { AccountEditor, accountTypes, currencyOptions, labelClass, inputClass } from "./account-editor";
+import {
+  AccountEditor,
+  accountTypes,
+  currencyOptions,
+  labelClass,
+  inputClass,
+  useAccountAmounts,
+} from "./account-editor";
 
 function Welcome() {
   return (
@@ -292,33 +298,21 @@ function SetupForm({
   const [nameTouched, setNameTouched] = useState(false);
   const [nickname, setNickname] = useState("");
   const [accountType, setAccountType] = useState<AccountType>("debit");
-  const [validationError, setValidationError] = useState("");
+  const amounts = useAccountAmounts(accountType, currencyCode);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const openingBalanceMinor = parseAmountToMinorUnits(
-      String(data.get("openingBalance") ?? ""),
-      currencyCode,
-    );
-    const creditLimitMinor = parseAmountToMinorUnits(
-      String(data.get("creditLimit") ?? "0"),
-      currencyCode,
-    );
-    if (openingBalanceMinor === null || (accountType === "credit" && creditLimitMinor === null)) {
-      setValidationError("Use a whole amount for JPY and up to two decimals for the other currencies.");
-      return;
-    }
-    setValidationError("");
+    const values = amounts.validate(event.currentTarget);
+    if (!values) return;
     await onSubmit({
       preferredName: String(data.get("preferredName") ?? "").trim(),
       preferredCurrency,
       accountName: String(data.get("accountName") ?? "").trim(),
       accountType,
       currencyCode,
-      openingBalanceMinor,
+      ...values,
       ...(provider ? { provider } : {}),
-      ...(accountType === "credit" ? { creditLimitMinor: creditLimitMinor ?? 0 } : {}),
     });
   }
 
@@ -429,10 +423,18 @@ function SetupForm({
               name="openingBalance"
               inputMode="decimal"
               placeholder={currencyPrecision[currencyCode] ? "0.00" : "0"}
-              defaultValue="0"
+              value={amounts.opening}
+              onChange={(event) => amounts.setOpening(event.target.value)}
+              aria-invalid={amounts.openingError ? true : undefined}
+              aria-describedby={amounts.openingError ? "openingBalance-error" : undefined}
               required
               className={inputClass}
             />
+            {amounts.openingError && (
+              <span id="openingBalance-error" className="text-sm text-destructive" role="alert">
+                {amounts.openingError}
+              </span>
+            )}
           </label>
         </div>
         {accountType === "credit" && (
@@ -443,15 +445,23 @@ function SetupForm({
               name="creditLimit"
               inputMode="decimal"
               placeholder="0.00"
-              defaultValue="0"
+              value={amounts.creditLimit}
+              onChange={(event) => amounts.setCreditLimit(event.target.value)}
+              aria-invalid={amounts.limitError ? true : undefined}
+              aria-describedby={amounts.limitError ? "creditLimit-error" : undefined}
               required
               className={inputClass}
             />
+            {amounts.limitError && (
+              <span id="creditLimit-error" className="text-sm text-destructive" role="alert">
+                {amounts.limitError}
+              </span>
+            )}
           </label>
         )}
-        {(validationError || error) && (
+        {error && !amounts.openingError && !amounts.limitError && (
           <p className="text-sm text-destructive" role="alert">
-            {validationError || error}
+            {error}
           </p>
         )}
         <Button type="submit" disabled={busy}>

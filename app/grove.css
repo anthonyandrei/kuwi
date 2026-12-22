@@ -365,11 +365,23 @@
   display: grid;
   align-content: end;
   justify-items: center;
-  font-size: 10px;
+  font-size: 12px;
+  container-type: inline-size;
   gap: 6px;
   min-width: 24px;
   min-height: 44px;
   padding: 2px 0;
+}
+.grove .weekday-short {
+  display: none;
+}
+@container (width < 2.6em) {
+  .grove .weekday {
+    display: none;
+  }
+  .grove .weekday-short {
+    display: inline;
+  }
 }
 .grove .bars i {
   background: #759884;
@@ -599,6 +611,9 @@
   margin: 8px 0 16px;
   color: var(--ink);
 }
+.grove .account-editor [role="alert"] {
+  color: var(--danger);
+}
 .grove .account-editor-form {
   border: 1px solid var(--line);
   background-color: var(--soft);
@@ -708,9 +723,6 @@
   }
   .grove .bars {
     gap: 1px;
-  }
-  .grove .bars button {
-    font-size: 12px;
   }
   .grove .mobile .account-list {
     display: flex;
@@ -926,7 +938,8 @@
 }
 .grove .wallet-detail dl {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr minmax(0, auto);
+  overflow-wrap: anywhere;
   gap: 12px;
   margin: 16px 0;
   color: var(--muted);
@@ -957,6 +970,15 @@
   .grove .wallet-detail {
     margin-top: 12px;
   }
+  .grove .wallet-detail label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .grove .wallet-detail select {
+    max-width: 100%;
+    width: 100%;
+  }
 }
 @media (max-width: 1023px) and (max-height: 760px) {
   .grove .entry-fields {
@@ -968,16 +990,8 @@
     flex-shrink: 0;
   }
   .grove .entry-fields .keys {
-    order: 1;
     margin: 4px 0;
     gap: 4px;
-  }
-  .grove .entry-fields > label:not(.pay),
-  .grove .entry-fields .meta {
-    order: 2;
-  }
-  .grove .entry-fields .expense-save-error {
-    order: 3;
   }
   .grove .entry-fields .picks {
     margin: 4px 0;

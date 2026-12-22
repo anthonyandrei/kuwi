@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { lastWeek } from "@/src/dates";
@@ -176,6 +176,14 @@ export function Grove({ ledger, today, save, revise, busy, error, accountEditor,
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const [privateMode, hide] = useState(false);
   const [appearance, setAppearance] = useState("system");
+  const [shortPhone, setShortPhone] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1023px) and (max-height: 760px)");
+    const sync = () => setShortPhone(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
   const [mobileEntry, open] = useState(false);
   const previousMobileEntry = useRef(false);
   const addExpenseRef = useRef<HTMLButtonElement | null>(null);
@@ -236,21 +244,33 @@ export function Grove({ ledger, today, save, revise, busy, error, accountEditor,
   const money = (n: number, c: CurrencyCode) => (privateMode ? "••••••" : formatMinorUnits(n, c));
   const balance = (a: Account) =>
     money(a.accountType === "credit" ? -a.balanceMinor : a.balanceMinor, a.currencyCode);
-  const entries = expenses.filter(
-    (e) =>
-      (!filter || filter === e.accountId) &&
-      (!currencyFilter ||
-        accounts.some((a) => a.id === e.accountId && a.currencyCode === currencyFilter)) &&
-      (!day || day === e.date) &&
-      (!categoryFilter || categoryFilter === e.categoryId) &&
-      [e.note, e.accountName, e.categoryLabel]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
-  const recent = [
-    ...new Set([...expenses.map((e) => e.categoryId), ...categories.map((c) => c.id)]),
-  ].slice(0, 4);
+  const entries = useMemo(() => {
+    if (view !== "Activity") return [];
+    const term = query.trim().toLowerCase();
+    const matchingAccounts = currencyFilter
+      ? new Set(accounts.filter((a) => a.currencyCode === currencyFilter).map((a) => a.id))
+      : null;
+    return expenses.filter(
+      (e) =>
+        (!filter || filter === e.accountId) &&
+        (!matchingAccounts || matchingAccounts.has(e.accountId)) &&
+        (!day || day === e.date) &&
+        (!categoryFilter || categoryFilter === e.categoryId) &&
+        (!term || [e.note, e.accountName, e.categoryLabel].join(" ").toLowerCase().includes(term)),
+    );
+  }, [view, query, currencyFilter, accounts, expenses, filter, day, categoryFilter]);
+  const recent = useMemo(() => {
+    const ids = new Set<Posting["categoryId"]>();
+    for (const expense of expenses) {
+      ids.add(expense.categoryId);
+      if (ids.size === 4) return [...ids];
+    }
+    for (const category of categories) {
+      ids.add(category.id);
+      if (ids.size === 4) break;
+    }
+    return [...ids];
+  }, [expenses, categories]);
   const sections = ["Home", "Activity", "Wallet", ...(budgets ? ["Budgets"] : [])];
   function go(next: string) {
     setView(next);
@@ -415,6 +435,40 @@ export function Grove({ ledger, today, save, revise, busy, error, accountEditor,
     notify((editing ? "Expense updated · " : "Expense saved · ") + source.name);
     window.scrollTo(0, 0);
   }
+  const keypad = (
+    <div className="keys">
+      {[
+        "C",
+        "/",
+        "*",
+        "⌫",
+        "7",
+        "8",
+        "9",
+        "-",
+        "4",
+        "5",
+        "6",
+        "+",
+        "1",
+        "2",
+        "3",
+        "=",
+        "0",
+        "00",
+        ".",
+      ].map((k) => (
+        <button
+          key={k}
+          type="button"
+          disabled={k === "." && !currencyPrecision[code]}
+          onClick={() => key(k)}
+        >
+          {k === "*" ? "×" : k === "/" ? "÷" : k}
+        </button>
+      ))}
+    </div>
+  );
   const nav = (
     <nav aria-label="Main">
       {sections.map((n) => (
@@ -555,6 +609,20 @@ export function Grove({ ledger, today, save, revise, busy, error, accountEditor,
             )}
           </p>
         )}
+        {view !== "Home" && (
+          <div className="heading">
+            <h1 ref={headingRef} tabIndex={-1}>
+              {view}
+            </h1>
+            {visibility}
+          </div>
+        )}
+        <div hidden={view !== "Wallet"}>
+          {accountEditor?.((id) => {
+            setWalletId(id);
+            if (!hasDraft) setPay(id);
+          })}
+        </div>
         {view === "Home" ? (
           <>
             <section className="landscape">
@@ -585,6 +653,10 @@ export function Grove({ ledger, today, save, revise, busy, error, accountEditor,
                       year: "numeric",
                       timeZone: "UTC",
                     });
+                    const weekday = chartDate.toLocaleDateString("en", {
+                      weekday: "short",
+                      timeZone: "UTC",
+                    });
                     return (
                       <button
                         key={d}
@@ -602,10 +674,8 @@ export function Grove({ ledger, today, save, revise, busy, error, accountEditor,
                               : Math.max(3, (48 * totals[i]) / Math.max(...totals, 1)),
                           }}
                         />
-                        {chartDate.toLocaleDateString("en", {
-                          weekday: "short",
-                          timeZone: "UTC",
-                        })}
+                        <span className="weekday">{weekday}</span>
+                        <span className="weekday-short">{weekday.slice(0, 2)}</span>
                       </button>
                     );
                   })}
@@ -620,22 +690,12 @@ export function Grove({ ledger, today, save, revise, busy, error, accountEditor,
           </>
         ) : (
           <>
-            <div className="heading">
-              <h1 ref={headingRef} tabIndex={-1}>
-                {view}
-              </h1>
-              {visibility}
-            </div>
             {view === "Wallet" && (
               <>
-                {accountEditor?.((id) => {
-                  setWalletId(id);
-                  if (!hasDraft) setPay(id);
-                })}
                 <div className="summary">{worth}</div>
                 {walletAccount && (
                   <div className="wallet-detail">
-                    <label className="desktop">
+                    <label>
                       Account details
                       <select
                         value={walletAccount.id}
@@ -652,8 +712,7 @@ export function Grove({ ledger, today, save, revise, busy, error, accountEditor,
                         ))}
                       </select>
                     </label>
-                    {accountList(accounts, walletAccount)}
-                    <dl className="desktop">
+                    <dl>
                       <dt>
                         {walletAccount.accountType === "credit" ? "Opening debt" : "Opening balance"}
                       </dt>
@@ -665,6 +724,7 @@ export function Grove({ ledger, today, save, revise, busy, error, accountEditor,
                         </>
                       )}
                     </dl>
+                    {accountList(accounts, walletAccount)}
                     <button className="desktop text-action" onClick={() => selectAccount(walletAccount)}>
                       View activity
                     </button>
@@ -869,6 +929,7 @@ export function Grove({ ledger, today, save, revise, busy, error, accountEditor,
                   </button>
                 ))}
             </div>
+            {shortPhone && keypad}
             {categories.length > 4 && (
               <label>
                 Category
@@ -922,38 +983,7 @@ export function Grove({ ledger, today, save, revise, busy, error, accountEditor,
                 />
               </label>
             </div>
-            <div className="keys">
-              {[
-                "C",
-                "/",
-                "*",
-                "⌫",
-                "7",
-                "8",
-                "9",
-                "-",
-                "4",
-                "5",
-                "6",
-                "+",
-                "1",
-                "2",
-                "3",
-                "=",
-                "0",
-                "00",
-                ".",
-              ].map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  disabled={k === "." && !currencyPrecision[code]}
-                  onClick={() => key(k)}
-                >
-                  {k === "*" ? "×" : k === "/" ? "÷" : k}
-                </button>
-              ))}
-            </div>
+            {!shortPhone && keypad}
             {showError && error && !validation && (
               <p ref={errorRef} className="expense-save-error" role="status">
                 {error}

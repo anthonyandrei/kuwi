@@ -13,6 +13,46 @@ export const accountTypes: Array<{ value: AccountType; label: string }> = [
 export const inputClass = "bg-white";
 export const labelClass = "grid gap-2 text-sm font-semibold";
 
+export function useAccountAmounts(accountType: AccountType, currency: CurrencyCode) {
+  const [opening, setOpening] = useState("0");
+  const [creditLimit, setCreditLimit] = useState("0");
+  const [attempted, setAttempted] = useState(false);
+  const openingBalanceMinor = parseAmountToMinorUnits(opening, currency);
+  const creditLimitMinor = accountType === "credit" ? parseAmountToMinorUnits(creditLimit, currency) : 0;
+  const hint = currency === "JPY"
+    ? "Enter a whole number of zero or more."
+    : "Enter zero or more with up to two decimal places.";
+  const openingError = attempted && openingBalanceMinor === null;
+  const limitError = attempted && creditLimitMinor === null;
+
+  function validate(form: HTMLFormElement) {
+    setAttempted(true);
+    if (openingBalanceMinor === null || creditLimitMinor === null) {
+      const field = openingBalanceMinor === null ? "openingBalance" : "creditLimit";
+      form.querySelector<HTMLInputElement>(`[name="${field}"]`)?.focus();
+      return null;
+    }
+    return { openingBalanceMinor, ...(accountType === "credit" ? { creditLimitMinor } : {}) };
+  }
+
+  function reset() {
+    setOpening("0");
+    setCreditLimit("0");
+    setAttempted(false);
+  }
+
+  return {
+    validate,
+    reset,
+    opening,
+    setOpening,
+    creditLimit,
+    setCreditLimit,
+    openingError: openingError ? `${accountType === "credit" ? "Amount owed" : "Opening balance"}: ${hint}` : "",
+    limitError: limitError ? `Credit limit: ${hint}` : "",
+  };
+}
+
 export function AccountEditor({
   busy,
   error,
@@ -35,46 +75,30 @@ export function AccountEditor({
   const [provider, setProvider] = useState<Provider>();
   const [nameTouched, setNameTouched] = useState(false);
   const [currencyTouched, setCurrencyTouched] = useState(false);
-  const [opening, setOpening] = useState("0");
-  const [creditLimit, setCreditLimit] = useState("0");
   const [nickname, setNickname] = useState("");
   const [accountType, setAccountType] = useState<AccountType>("debit");
   const [currencyCode, setCurrencyCode] = useState<CurrencyCode>(defaultCurrency);
-  const [validationError, setValidationError] = useState("");
+  const amounts = useAccountAmounts(accountType, currencyCode);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const openingBalanceMinor = parseAmountToMinorUnits(
-      String(data.get("openingBalance") ?? ""),
-      currencyCode,
-    );
-    const creditLimitMinor = parseAmountToMinorUnits(
-      String(data.get("creditLimit") ?? "0"),
-      currencyCode,
-    );
-    if (openingBalanceMinor === null || (accountType === "credit" && creditLimitMinor === null)) {
-      setValidationError("Use a whole amount for JPY and up to two decimals for the other currencies.");
-      return;
-    }
-    setValidationError("");
+    const values = amounts.validate(event.currentTarget);
+    if (!values) return;
     const saved = await onSubmit({
       name: String(data.get("name") ?? "").trim(),
       accountType,
       currencyCode,
-      openingBalanceMinor,
+      ...values,
       ...(provider ? { provider } : {}),
-      ...(accountType === "credit" ? { creditLimitMinor: creditLimitMinor ?? 0 } : {}),
     });
     if (saved) clearDraft();
   }
 
   function clearDraft() {
-    setOpening("0");
-    setCreditLimit("0");
+    amounts.reset();
     setNameTouched(false);
     setCurrencyTouched(false);
-    setValidationError("");
     setShown(false);
     setProvider(undefined);
     setNickname("");
@@ -154,11 +178,18 @@ export function AccountEditor({
               id="newOpeningBalance"
               name="openingBalance"
               inputMode="decimal"
-              value={opening}
-              onChange={(event) => setOpening(event.target.value)}
+              value={amounts.opening}
+              onChange={(event) => amounts.setOpening(event.target.value)}
+              aria-invalid={amounts.openingError ? true : undefined}
+              aria-describedby={amounts.openingError ? "openingBalance-error" : undefined}
               required
               className={inputClass}
             />
+            {amounts.openingError && (
+              <span id="openingBalance-error" className="text-sm text-destructive" role="alert">
+                {amounts.openingError}
+              </span>
+            )}
           </label>
           {accountType === "credit" && (
             <label className={labelClass} htmlFor="newCreditLimit">
@@ -167,16 +198,23 @@ export function AccountEditor({
                 id="newCreditLimit"
                 name="creditLimit"
                 inputMode="decimal"
-                value={creditLimit}
-                onChange={(event) => setCreditLimit(event.target.value)}
+                value={amounts.creditLimit}
+                onChange={(event) => amounts.setCreditLimit(event.target.value)}
+                aria-invalid={amounts.limitError ? true : undefined}
+                aria-describedby={amounts.limitError ? "creditLimit-error" : undefined}
                 required
                 className={inputClass}
               />
+              {amounts.limitError && (
+                <span id="creditLimit-error" className="text-sm text-destructive" role="alert">
+                  {amounts.limitError}
+                </span>
+              )}
             </label>
           )}
-          {(validationError || error) && (
+          {error && !amounts.openingError && !amounts.limitError && (
             <p className="text-sm text-destructive sm:col-span-2" role="alert">
-              {validationError || error}
+              {error}
             </p>
           )}
           <Button className="sm:col-span-2" type="submit" disabled={busy}>

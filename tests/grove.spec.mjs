@@ -552,3 +552,90 @@ test("unavailable provider art has a readable fallback", async ({ page }) => {
   await page.getByRole("button", { name: "Add account" }).click();
   await expect(page.getByRole("button", { name: "Maya", exact: true }).locator(".bank")).toHaveText("MA");
 });
+
+test("Wallet preserves a credit draft across views and identifies each invalid amount", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/preview");
+  const wallet = page.getByRole("button", { name: "Wallet", exact: true });
+  await wallet.click();
+  await page.getByRole("button", { name: "Add account" }).click();
+  await page.locator("#newAccountName").fill("Trip card");
+  await page.locator("#newAccountType").selectOption("credit");
+  const opening = page.locator("#newOpeningBalance");
+  const limit = page.locator("#newCreditLimit");
+  await opening.fill("10.222");
+  await limit.fill("-20");
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(opening).toBeHidden();
+  await wallet.click();
+  await expect(opening).toHaveValue("10.222");
+  await expect(limit).toHaveValue("-20");
+  await expect(page.locator("#newAccountName")).toHaveValue("Trip card");
+  const save = page.getByRole("button", { name: "Save account" });
+  await save.click();
+  await expect(opening).toBeFocused();
+  await expect(opening).toHaveAttribute("aria-describedby", "openingBalance-error");
+  await expect(limit).toHaveAttribute("aria-describedby", "creditLimit-error");
+  await expect(page.locator("#openingBalance-error")).toContainText("Amount owed");
+  await expect(page.locator("#creditLimit-error")).toContainText("Credit limit");
+  for (const theme of ["dark", "light"]) {
+    await page.getByLabel("Appearance").selectOption(theme);
+    const colors = await page.locator("#creditLimit-error").evaluate((el) => [
+      getComputedStyle(el).color,
+      getComputedStyle(el.closest("form")).backgroundColor,
+    ]);
+    expect(contrastRatio(...colors)).toBeGreaterThanOrEqual(4.5);
+  }
+  await opening.fill("10");
+  await save.click();
+  await expect(limit).toBeFocused();
+  await expect(page.locator("#openingBalance-error")).toHaveCount(0);
+  await limit.fill("100");
+  await save.click();
+  await expect(page.locator(".wallet-detail dl")).toContainText("₱100.00");
+});
+
+test("phone account details follow the selection and privacy setting", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/preview");
+  await page.getByRole("button", { name: "Wallet", exact: true }).click();
+  const details = page.locator(".wallet-detail dl");
+  await page.getByLabel("Account details").selectOption("Metrobank Card");
+  await expect(details).toBeVisible();
+  await expect(details).toContainText("₱3,250.00");
+  await expect(details).toContainText("₱50,000.00");
+  await page.getByLabel("Hide balances").click();
+  await expect(details.locator("dd")).toHaveText(["••••••", "••••••"]);
+  await page.getByLabel("Show balances").click();
+  await page.getByLabel("Account details").selectOption("Cash");
+  await expect(details).toContainText("Opening balance");
+  await expect(details).toContainText("₱2,350.00");
+});
+
+test("short phone Tab order follows the keypad before the extra fields", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/preview");
+  await page.getByLabel("Add expense").click();
+  await page.locator(".picks button").last().focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".keys button").first()).toBeFocused();
+  await page.locator(".keys button").last().focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".entry-fields > label:not(.pay) select")).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".meta + .keys")).toBeVisible();
+  await page.locator(".picks button").last().focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".entry-fields > label:not(.pay) select")).toBeFocused();
+});
+
+test("weekday labels fit at desktop size and with doubled phone text", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/preview");
+  const days = page.locator(".bars button");
+  await expect(days.first()).toHaveCSS("font-size", "12px");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await days.evaluateAll((buttons) => buttons.forEach((button) => { button.style.fontSize = "24px"; }));
+  await expect(page.locator(".weekday-short").first()).toBeVisible();
+  expect(await days.evaluateAll((buttons) => buttons.every((b) => b.scrollWidth <= b.clientWidth))).toBe(true);
+});
