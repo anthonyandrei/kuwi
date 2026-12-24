@@ -637,5 +637,6 @@ test("weekday labels fit at desktop size and with doubled phone text", async ({ 
   await page.setViewportSize({ width: 320, height: 568 });
   await days.evaluateAll((buttons) => buttons.forEach((button) => { button.style.fontSize = "24px"; }));
   await expect(page.locator(".weekday-short").first()).toBeVisible();
+  await expect(days).toHaveText(Array(7).fill(/^[A-Z]$/), { useInnerText: true });
   expect(await days.evaluateAll((buttons) => buttons.every((b) => b.scrollWidth <= b.clientWidth))).toBe(true);
 });

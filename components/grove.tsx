@@ -675,7 +675,9 @@ export function Grove({ ledger, today, save, revise, busy, error, accountEditor,
                           }}
                         />
                         <span className="weekday">{weekday}</span>
-                        <span className="weekday-short">{weekday.slice(0, 2)}</span>
+                        <span className="weekday-short">
+                          {weekday[0]}<span>{weekday[1]}</span>
+                        </span>
                       </button>
                     );
                   })}

@@ -383,6 +383,11 @@
     display: inline;
   }
 }
+@container (width < 1.7em) {
+  .grove .weekday-short > span {
+    display: none;
+  }
+}
 .grove .bars i {
   background: #759884;
   width: 83%;
